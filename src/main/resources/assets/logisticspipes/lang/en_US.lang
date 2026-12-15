@@ -111,7 +111,6 @@ item.PipeLogisticsChassiMk5=Logistics Chassis Mk5
 item.PipeLogisticsChassiMk5.name=Logistics Chassis Mk5
 item.PipeLogisticsChassiMk5.tip1=Type: Mixed
 item.PipeLogisticsChassiMk5.tip2= - Can hold 8 modules.
-
 item.PipeItemsRemoteOrdererLogistics=Remote Orderer Logistics Pipe
 item.PipeItemsRemoteOrdererLogistics.name=Remote Orderer Logistics Pipe
 item.PipeItemsRemoteOrdererLogistics.tip1=Type: Active requester
@@ -183,6 +182,7 @@ item.PipeFluidSatellite.name=Logistics Fluid Satellite Pipe
 item.PipeBlockRequestTable=Logistics Request Table
 item.PipeBlockRequestTable.name=Logistics Request Table
 
+
 item.logisticspipes.tip.active_destination=Valid destination for %cYELLOW Active%cGRAY  routes
 item.logisticspipes.tip.passive_destination=Valid destination for %cYELLOW Passive%cGRAY  routes
 item.logisticspipes.tip.active_source=Valid source for %cYELLOW Active%cGRAY  routes
@@ -213,7 +213,6 @@ item.ModuleApiaristAnalyser=Bee Analyzer module
 item.ModuleApiaristSink=BeeSink module
 item.ModuleApiaristRefiller=Apiary Refiller module
 item.ModuleApiaristTerminus=Drone Terminus module
-item.ModuleModBasedItemSink=Mod Based ItemSink module
 item.ModuleOreDictItemSink=OreDict ItemSink module
 item.ModuleThaumicAspectSink=Thaumic AspectSink module
 item.ModuleEnchantmentSink=Enchantment Sink module
@@ -280,7 +279,6 @@ tooltip.logisticsItemCard=This is no valid Card
 # Upgrades
 
 item.itemUpgrade.name=Upgrade
-item.SneakyUpgradeUP=Sneaky Upgrade (UP)
 item.SneakyUpgradeDOWN=Sneaky Upgrade (DOWN)
 item.SneakyUpgradeNORTH=Sneaky Upgrade (NORTH)
 item.SneakyUpgradeSOUTH=Sneaky Upgrade (SOUTH)
@@ -407,7 +405,6 @@ gui.firewall.Crafting=Crafting
 gui.firewall.Sorting=Sorting
 gui.firewall.Powerflow=Powerflow
 
-gui.fluidbasic.Empty=Empty
 
 gui.fluidsuppliermk2.Fluid=Fluid
 gui.fluidsuppliermk2.partial=Partial
@@ -434,7 +431,7 @@ gui.invsyscon.Waitingfor=Waiting for
 gui.invsyscon.Resistance=Resistance
 
 gui.powerjunction.LogisticsPowerJunction=Logistics Power Junction
-gui.powerjunction.StoredEnergy=Stored Energy
+gui.powerjunction.NetworkPower=Network Power:
 gui.powerjunction.ConversionEnergyRF=10 RF = 5 LP
 gui.powerjunction.ConversionEnergyEU=1 EU = 2 LP
 gui.powerjunction.PowerLevel=%s LP
@@ -454,7 +451,6 @@ gui.sortmode.name=NAME
 gui.module.requestedItems=Requested items
 gui.module.ModuleExtractor=Extract orientation
 gui.module.ModuleTerminus=Terminated items
-gui.module.ModuleAdvancedExtractor=Item list
 gui.module.ModuleProvider=Items to provide (or empty for all)
 gui.module.ModuleProvider.ExcessInventory=Excess Inventory:
 gui.module.ModuleElectricManager.ExcessInventory=Electric Items
@@ -536,7 +532,4 @@ gui.networkstatistics.add.alreadytracked=This item type is already tracked
 gui.networkstatistics.ItemDisplay=Page %s / %s
 
 gui.settings.pipenewrenderer=Use New Renderer
-gui.settings.pipevborenderer=Use VBO Renderer (experimental)
-gui.settings.pipefallbackrenderer=Use Fallback Renderer
-gui.settings.piperenderdistance=Max. Distance for new Renderer
 gui.settings.pipecontentrenderdistance=Max. Distance for Pipe Content
