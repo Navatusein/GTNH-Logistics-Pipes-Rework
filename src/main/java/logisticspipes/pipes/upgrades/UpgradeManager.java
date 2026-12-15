@@ -177,6 +177,7 @@ public class UpgradeManager implements ISimpleInventoryEventHandler, ISlotUpgrad
         }
         liquidCrafter = Math.min(liquidCrafter, ItemUpgrade.MAX_LIQUID_CRAFTER);
         craftingCleanup = Math.min(craftingCleanup, ItemUpgrade.MAX_CRAFTING_CLEANUP);
+        pipe.onUpgradesChanged();
         if (needUpdate) {
             pipe.connectionUpdate();
             if (pipe.container != null) {

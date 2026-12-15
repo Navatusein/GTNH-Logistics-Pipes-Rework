@@ -201,6 +201,8 @@ item.PipeFluidExtractor.name=Logistics Fluid Extractor Pipe
 item.PipeFluidSatellite=Logistics Fluid Satellite Pipe
 item.PipeFluidSatellite.name=Logistics Fluid Satellite Pipe
 
+item.PipeFluidPatternSatelliteLogistics=Pattern Fluid Satellite Logistics Pipe
+item.PipeFluidPatternSatelliteLogistics.name=Pattern Fluid Satellite Logistics Pipe
 
 item.PipeItemsPatternSatelliteLogistics=Pattern Satellite Logistics Pipe
 item.PipeItemsPatternSatelliteLogistics.name=Pattern Satellite Logistics Pipe
@@ -232,6 +234,10 @@ lp.deprecated.tag_sink=%cGRAY Now a Tag ItemSink Module in the matching mode. Cr
 lp.deprecated.enchantment_sink=%cGRAY Now an Enchantment Sink Module with a filter. Craft it alone to convert it; in a chassis it converts by itself.
 lp.deprecated.sneaky=%cGRAY Now the Sneaky Upgrade, its faces are set in the settings window. Craft it alone to convert it; installed ones convert by themselves.
 lp.deprecated.terminus=%cGRAY Now an ItemSink Module with the Terminus priority. Craft it alone to convert it; in a chassis it converts by itself.
+lp.deprecated.crafting_pipe=%cGRAY Use the Pattern Crafting Pipe instead, old crafting pipes convert into it. Placed pipes keep crafting.
+lp.deprecated.crafter_module=%cGRAY Use patterns in a Pattern Crafting Pipe instead, crafted alone it becomes a pattern. Installed ones keep crafting.
+lp.deprecated.satellite=%cGRAY Use the pattern satellite pipes instead, old satellites convert into them. Placed pipes keep working.
+lp.deprecated.advanced_satellite=%cGRAY The Pattern Crafting Pipe uses satellites without it. Keeps working in old crafting pipes.
 item.logisticspipes.tip.passive_destination=Valid destination for %cYELLOW Passive%cGRAY  routes
 item.logisticspipes.tip.active_source=Valid source for %cYELLOW Active%cGRAY  routes
 item.logisticspipes.tip.passive_source=Valid source for %cYELLOW Passive%cGRAY  routes
@@ -359,6 +365,7 @@ item.ConnectionUpgradeSOUTH=Disconnection Upgrade (SOUTH)
 item.ConnectionUpgradeEAST=Disconnection Upgrade (EAST)
 item.ConnectionUpgradeWEST=Disconnection Upgrade (WEST)
 item.AdvancedSatelliteUpgrade=Advanced Satellite Upgrade
+item.InstantSatelliteUpgrade=Instant Satellite Upgrade
 item.FluidCraftingUpgrade=Fluid Crafting Upgrade
 item.CraftingByproductUpgrade=Crafting Byproduct Extraction Upgrade
 item.PatternUpgrade=Placement Rules Upgrade
@@ -376,6 +383,10 @@ item.OpaqueUpgrade=Opaque Upgrade
 item.CraftingCleanupUpgrade=Crafting Cleanup Upgrade
 item.LogicControllerUpgrade=Logic Controller Upgrade
 item.UpgradeModuleUpgrade=Upgrade Module Upgrade
+item.RequestTableItemInventoryUpgrade=Request Table Item Slot Upgrade
+item.RequestTableItemStackUpgrade=Request Table Item Stack Upgrade
+item.RequestTableFluidInventoryUpgrade=Request Table Fluid Slot Upgrade
+item.RequestTableFluidCapacityUpgrade=Request Table Fluid Capacity Upgrade
 
 #Upgrade info
 
@@ -385,6 +396,7 @@ item.upgrade.info.pipe=Can be applied to %cYELLOW {0} %cRESET %cGRAY pipes
 item.upgrade.info.module=Can be applied to %cYELLOW {0} %cRESET %cGRAY modules
 item.upgrade.info.all=All
 item.upgrade.info.crafting=Crafting
+item.upgrade.info.pattern crafting=Pattern Crafting
 item.upgrade.info.itemsink=Item Sink
 item.upgrade.info.supplier=Supplier
 item.upgrade.info.requestblock=Request Block
@@ -415,6 +427,22 @@ tile.logisticsbcpowerprovider=Logistics MJ Power Provider
 tile.logisticsic2powerprovider=Logistics EU Power Provider
 tile.logisticstepowerprovider=Logistics RF Power Provider
 tile.logisticsstatisticstable=Logistics Statistics Table
+tile.logisticscraftingmonitor=Crafting Monitor
+gui.craftingmonitor.title=Crafting Monitor
+gui.craftingmonitor.requests=Running Requests
+gui.craftingmonitor.recipes=Crafting Recipes
+gui.craftingmonitor.refresh=Refresh
+gui.craftingmonitor.cancel=Cancel
+gui.craftingmonitor.empty=No running requests
+gui.craftingmonitor.nodetails=No crafting details
+gui.craftingmonitor.active=Active
+gui.craftingmonitor.queued=Queued
+gui.craftingmonitor.restoring=Restoring
+gui.craftingmonitor.needed=Still needed
+gui.craftingmonitor.unrequested=Not requested yet
+gui.craftingmonitor.ordered=Live orders
+gui.craftingmonitor.waiting=waiting
+gui.craftingmonitor.orderedshort=ordered
 
 # Misc
 itemGroup.Logistics_Pipes=Logistics Pipes
@@ -743,6 +771,9 @@ gui.routingstats.RoutingTableSize=RoutingTableSize
 gui.routingstats.exit=Press <ESC> to exit
 
 gui.satellite.SatelliteID=Satellite ID
+gui.satellite.PatternSatellite=Pattern Satellite
+gui.satellite.Name=Name
+gui.satellite.ClearInventory=Clear inventory
 
 gui.securitystation.Open=Open
 gui.securitystation.EditTable=Edit Table
@@ -790,3 +821,13 @@ gui.networkstatistics.ItemDisplay=Page %s / %s
 gui.settings.pipenewrenderer=Use New Renderer
 gui.settings.pipecontentrenderdistance=Max. Distance for Pipe Content
 gui.patterncrafting.target.tip=Click to pick the next adjacent block.
+gui.patterncrafting.satellite.click=Ctrl + left-click to configure satellite
+gui.patterncrafting.output.main=Main output
+gui.patterncrafting.output.byproduct=Byproduct
+gui.patterncrafting.output.select=Alt + left-click to select the main output
+gui.patterncrafting.byproduct.local=Extract byproduct locally
+gui.patterncrafting.byproduct.local.row=Local extraction (no satellite)
+gui.patterncrafting.byproduct.assigned=Extract byproduct from satellite %s
+gui.patterncrafting.byproduct.upgrade=Requires a Byproduct Extraction Upgrade
+gui.patterncrafting.byproduct.title.item=Output %s: pattern satellite
+gui.patterncrafting.byproduct.title.fluid=Output %s: fluid satellite

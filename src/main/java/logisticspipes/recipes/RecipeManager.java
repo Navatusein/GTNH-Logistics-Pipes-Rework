@@ -172,7 +172,7 @@ public class RecipeManager {
                     Blocks.redstone_torch);
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.LogisticsCraftingPipeMk1, 1),
+                    new ItemStack(LogisticsPipes.LogisticsPatternCraftingPipe, 1),
                     CraftingDependency.Basic,
                     "r",
                     "P",
@@ -185,7 +185,7 @@ public class RecipeManager {
                     Items.redstone);
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.LogisticsSatellitePipe, 1),
+                    new ItemStack(LogisticsPipes.LogisticsPatternSatellitePipe, 1),
                     CraftingDependency.DistanceRequest,
                     "rPr",
                     'P',
@@ -250,29 +250,6 @@ public class RecipeManager {
                     LogisticsPipes.LogisticsRequestPipeMk1,
                     'U',
                     parts.getChipTear3());
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.LogisticsCraftingPipeMk2, 1),
-                    CraftingDependency.Fast_Crafting,
-                    "U",
-                    "B",
-                    "r",
-                    'B',
-                    LogisticsPipes.LogisticsCraftingPipeMk1,
-                    'U',
-                    parts.getGearTear2(),
-                    'r',
-                    Items.redstone);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.LogisticsCraftingPipeMk2, 1),
-                    CraftingDependency.Fast_Crafting,
-                    "U",
-                    "B",
-                    'B',
-                    LogisticsPipes.LogisticsCraftingPipeMk1,
-                    'U',
-                    parts.getChipTear2());
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.LogisticsRemoteOrdererPipe, 1),
@@ -522,56 +499,6 @@ public class RecipeManager {
                     parts.getChipTear2(),
                     'B',
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.BLANK));
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CRAFTER),
-                    CraftingDependency.Modular_Pipes,
-                    "rGR",
-                    " b ",
-                    "B r",
-                    'R',
-                    "dyeRed",
-                    'B',
-                    "dyeBlue",
-                    'G',
-                    parts.getGearTear1(),
-                    'b',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.BLANK),
-                    'r',
-                    Items.redstone);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CRAFTER),
-                    CraftingDependency.Modular_Pipes,
-                    " GR",
-                    " b ",
-                    "B  ",
-                    'R',
-                    "dyeRed",
-                    'B',
-                    "dyeBlue",
-                    'G',
-                    parts.getChipTear1(),
-                    'b',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.BLANK));
-
-            RecipeManager.craftingManager.addShapelessRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CRAFTER_MK2),
-                    CraftingDependency.Modular_Pipes,
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CRAFTER),
-                    parts.getGearTear2());
-
-            RecipeManager.craftingManager.addShapelessRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CRAFTER_MK2),
-                    CraftingDependency.Modular_Pipes,
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CRAFTER),
-                    parts.getChipTear2());
-
-            RecipeManager.craftingManager.addShapelessRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CRAFTER_MK3),
-                    CraftingDependency.Modular_Pipes,
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CRAFTER_MK2),
-                    new ItemStack(LogisticsPipes.LogisticsParts, 1, 3));
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.TAG_ITEMSINK),
@@ -955,20 +882,6 @@ public class RecipeManager {
                     Items.paper);
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 21),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "rCr",
-                    "PrP",
-                    'C',
-                    parts.getChipTear2(),
-                    'r',
-                    Items.iron_ingot,
-                    'P',
-                    Items.paper);
-
-            RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.UpgradeItem, 1, ItemUpgrade.INSTANT_SATELLITE),
                     CraftingDependency.Upgrades,
                     false,
@@ -1054,7 +967,7 @@ public class RecipeManager {
                     'C',
                     parts.getChipTear3(),
                     'P',
-                    new ItemStack(LogisticsPipes.LogisticsCraftingPipeMk2, 1, 0),
+                    new ItemStack(LogisticsPipes.LogisticsPatternCraftingPipe, 1, 0),
                     'R',
                     Items.redstone,
                     'L',
@@ -1139,7 +1052,7 @@ public class RecipeManager {
             // the fluid supplier pipe Mk1 is deprecated (see DeprecatedContent): no recipe, use the Mk2
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.LogisticsFluidSatellitePipe, 1),
+                    new ItemStack(LogisticsPipes.LogisticsPatternFluidSatellitePipe, 1),
                     CraftingDependency.Active_Liquid,
                     "rLr",
                     'L',
@@ -1351,7 +1264,7 @@ public class RecipeManager {
                     Items.redstone);
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.LogisticsCraftingPipeMk1, 1),
+                    new ItemStack(LogisticsPipes.LogisticsPatternCraftingPipe, 1),
                     CraftingDependency.Basic,
                     " r ",
                     "pPm",
@@ -1365,7 +1278,7 @@ public class RecipeManager {
                     Items.redstone);
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.LogisticsSatellitePipe, 1),
+                    new ItemStack(LogisticsPipes.LogisticsPatternSatellitePipe, 1),
                     CraftingDependency.DistanceRequest,
                     " y ",
                     "rPr",
@@ -1416,19 +1329,6 @@ public class RecipeManager {
                     logproc,
                     'r',
                     expand);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.LogisticsCraftingPipeMk2, 1),
-                    CraftingDependency.Fast_Crafting,
-                    "U",
-                    "B",
-                    "r",
-                    'B',
-                    LogisticsPipes.LogisticsCraftingPipeMk1,
-                    'U',
-                    expand,
-                    'r',
-                    Items.redstone);
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.LogisticsRemoteOrdererPipe, 1),
@@ -1605,35 +1505,6 @@ public class RecipeManager {
                     Items.redstone,
                     'B',
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.BLANK));
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CRAFTER),
-                    CraftingDependency.Modular_Pipes,
-                    "rGR",
-                    " B ",
-                    "D r",
-                    'R',
-                    "dyeRed",
-                    'D',
-                    "dyeBlue",
-                    'G',
-                    packager,
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.BLANK),
-                    'r',
-                    Items.redstone);
-
-            RecipeManager.craftingManager.addShapelessRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CRAFTER_MK2),
-                    CraftingDependency.Modular_Pipes,
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CRAFTER),
-                    expand);
-
-            RecipeManager.craftingManager.addShapelessRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CRAFTER_MK3),
-                    CraftingDependency.Modular_Pipes,
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CRAFTER_MK2),
-                    new ItemStack(LogisticsPipes.LogisticsParts, 1, 3));
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.TAG_ITEMSINK),
@@ -1865,20 +1736,6 @@ public class RecipeManager {
                     Items.paper);
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 21),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "rCr",
-                    "PrP",
-                    'C',
-                    expand,
-                    'r',
-                    Items.iron_ingot,
-                    'P',
-                    Items.paper);
-
-            RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.UpgradeItem, 1, ItemUpgrade.INSTANT_SATELLITE),
                     CraftingDependency.Upgrades,
                     false,
@@ -1970,7 +1827,7 @@ public class RecipeManager {
                     'C',
                     logproc,
                     'P',
-                    new ItemStack(LogisticsPipes.LogisticsCraftingPipeMk2, 1, 0),
+                    new ItemStack(LogisticsPipes.LogisticsPatternCraftingPipe, 1, 0),
                     'R',
                     Items.redstone);
 
@@ -2047,7 +1904,7 @@ public class RecipeManager {
             // the fluid supplier pipe Mk1 is deprecated (see DeprecatedContent): no recipe, use the Mk2
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.LogisticsFluidSatellitePipe, 1),
+                    new ItemStack(LogisticsPipes.LogisticsPatternFluidSatellitePipe, 1),
                     CraftingDependency.Active_Liquid,
                     " r ",
                     "rPr",
