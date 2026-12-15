@@ -2,7 +2,15 @@ package logisticspipes.gui.modularUI;
 
 import java.util.function.Supplier;
 
+import net.minecraft.block.Block;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.EnumChatFormatting;
+import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.StatCollector;
+import net.minecraft.util.Vec3;
+import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.cleanroommc.modularui.api.IPanelHandler;
@@ -21,6 +29,7 @@ import logisticspipes.interfaces.ISlotUpgradeManager;
 import logisticspipes.modules.abstractmodules.IPrioritizedModule;
 import logisticspipes.modules.abstractmodules.LogisticsModule;
 import logisticspipes.pipes.basic.CoreRoutedPipe;
+import logisticspipes.pipes.basic.LogisticsTileGenericPipe;
 import logisticspipes.pipes.basic.PipeSideGrid;
 import logisticspipes.pipes.basic.PipeSideGrid.SideState;
 import logisticspipes.pipes.upgrades.SneakyFaces;
@@ -139,6 +148,7 @@ public final class PipeSettingsPanel {
         IPanelHandler handler = IPanelHandler.simple(parent, (panel, player) -> {
             builtWith[0] = upgradeBits(sneaky);
             return build(
+                    pipe,
                     finalSides,
                     clicks,
                     sneaky,
@@ -168,9 +178,9 @@ public final class PipeSettingsPanel {
                 }).tooltip(tooltip -> tooltip.addLine(IKey.lang(LANG + "button.tip")));
     }
 
-    private static ModularPanel build(IntSyncValue sides, InteractionSyncHandler[] clicks, IntSyncValue sneaky,
-            InteractionSyncHandler[] sneakyClicks, IntSyncValue priority, Supplier<? extends LogisticsModule> module,
-            boolean hasWorkingSide) {
+    private static ModularPanel build(CoreRoutedPipe pipe, IntSyncValue sides, InteractionSyncHandler[] clicks,
+            IntSyncValue sneaky, InteractionSyncHandler[] sneakyClicks, IntSyncValue priority,
+            Supplier<? extends LogisticsModule> module, boolean hasWorkingSide) {
         boolean showSides = sides != null;
         // the faces show while a sneaky upgrade is installed when the window opens
         boolean showSneaky = hasSneakyItem(sneaky);
@@ -191,7 +201,7 @@ public final class PipeSettingsPanel {
             int slot = crosses == 2 ? (width - 16) / 2 : width - 16;
             int left = 8;
             if (showSides) {
-                sidesCross(panel, sides, clicks, hasWorkingSide, left, slot, y);
+                sidesCross(panel, pipe, sides, clicks, hasWorkingSide, left, slot, y);
                 left += slot;
             }
             if (showSneaky) {
@@ -208,8 +218,8 @@ public final class PipeSettingsPanel {
     }
 
     // the sides of the pipe: connected, disconnected, the working side
-    private static void sidesCross(ModularPanel panel, IntSyncValue sides, InteractionSyncHandler[] clicks,
-            boolean hasWorkingSide, int x, int width, int y) {
+    private static void sidesCross(ModularPanel panel, CoreRoutedPipe pipe, IntSyncValue sides,
+            InteractionSyncHandler[] clicks, boolean hasWorkingSide, int x, int width, int y) {
         panel.child(IKey.lang(LANG + "sides").scale(0.8f).asWidget().pos(x, y).color(TEXT_COLOR));
         int left = x + (width - CELL * 3) / 2;
         int top = y + 12;
@@ -219,10 +229,15 @@ public final class PipeSettingsPanel {
             panel.child(
                     new ButtonWidget<>().pos(left + CROSS_CELLS[i][0] * CELL, top + CROSS_CELLS[i][1] * CELL)
                             .size(CELL - 2, CELL - 2).background(sideBackground(sides, side))
-                            .overlay(IKey.str(side.name().substring(0, 1)))
-                            .onMousePressed(mouse -> click.onMousePressed(mouse)).tooltipAutoUpdate(true)
-                            .tooltipBuilder(tooltip -> {
+                            .overlay(sideOverlay(pipe, side)).onMousePressed(mouse -> click.onMousePressed(mouse))
+                            .tooltipAutoUpdate(true).tooltipBuilder(tooltip -> {
                                 tooltip.addLine(IKey.lang(LANG + "side.tip", sideName(side), stateText(sides, side)));
+                                ItemStack neighbour = neighbourStack(pipe, side);
+                                if (neighbour != null) {
+                                    tooltip.addLine(
+                                            IKey.lang(LANG + "side.block", neighbour.getDisplayName())
+                                                    .style(EnumChatFormatting.GRAY));
+                                }
                                 tooltip.addLine(IKey.lang(LANG + "sides.left"));
                                 if (hasWorkingSide) {
                                     tooltip.addLine(IKey.lang(LANG + "sides.right"));
@@ -341,6 +356,73 @@ public final class PipeSettingsPanel {
             return current.getModuleUpgrades();
         }
         return pipe == null ? null : pipe.getOriginalUpgradeManager();
+    }
+
+    /**
+     * What the side shows: the block next to the pipe there with the side letter small in its corner, or the letter
+     * alone when nothing is there.
+     */
+    private static IDrawable sideOverlay(CoreRoutedPipe pipe, ForgeDirection side) {
+        String letter = side.name().substring(0, 1);
+        IKey big = IKey.str(letter);
+        IKey small = IKey.str(letter).scale(0.6f);
+        return (context, x, y, width, height, theme) -> {
+            ItemStack neighbour = neighbourStack(pipe, side);
+            if (neighbour == null) {
+                big.draw(context, x, y, width, height, theme);
+                return;
+            }
+            GuiDraw.drawItem(
+                    neighbour,
+                    x + (width - 16) / 2,
+                    y + (height - 16) / 2,
+                    16,
+                    16,
+                    context.getCurrentDrawingZ());
+            small.draw(context, x + width - 6, y + height - 6, 6, 6, theme);
+        };
+    }
+
+    /**
+     * What the pipe can work with on that side as an item, as the client sees it: a pipe as its pipe item, another
+     * block with a tile entity (a machine, an inventory) as middle click would pick it. Null for plain blocks like
+     * dirt, the pipe doesn't do anything with them.
+     */
+    private static ItemStack neighbourStack(CoreRoutedPipe pipe, ForgeDirection side) {
+        if (pipe == null || pipe.getWorld() == null) {
+            return null;
+        }
+        World world = pipe.getWorld();
+        int x = pipe.getX() + side.offsetX;
+        int y = pipe.getY() + side.offsetY;
+        int z = pipe.getZ() + side.offsetZ;
+        Block block = world.getBlock(x, y, z);
+        if (block == null || block.isAir(world, x, y, z)) {
+            return null;
+        }
+        TileEntity tile = world.getTileEntity(x, y, z);
+        if (tile == null) {
+            return null;
+        }
+        if (tile instanceof LogisticsTileGenericPipe pipeTile) {
+            return pipeTile.pipe != null && pipeTile.pipe.item != null ? new ItemStack(pipeTile.pipe.item) : null;
+        }
+        try {
+            MovingObjectPosition hit = new MovingObjectPosition(
+                    x,
+                    y,
+                    z,
+                    side.getOpposite().ordinal(),
+                    Vec3.createVectorHelper(x + 0.5, y + 0.5, z + 0.5));
+            ItemStack picked = block.getPickBlock(hit, world, x, y, z);
+            if (picked != null && picked.getItem() != null) {
+                return picked;
+            }
+        } catch (RuntimeException e) {
+            // some blocks need a player or more state to pick, the plain block item below will do
+        }
+        Item item = Item.getItemFromBlock(block);
+        return item == null ? null : new ItemStack(item, 1, block.getDamageValue(world, x, y, z));
     }
 
     private static IDrawable sideBackground(IntSyncValue sides, ForgeDirection side) {

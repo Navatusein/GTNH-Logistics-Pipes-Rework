@@ -38,6 +38,29 @@ public class DictItemIdentifier {
         }
     }
 
+    /**
+     * @return whether one of the ore dictionary names of the item is that name
+     */
+    public boolean hasName(String name) {
+        for (DictIdentifier ident : parts) {
+            if (ident.getName().equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @return the ore dictionary names of the item, in ore id order
+     */
+    public List<String> getNames() {
+        List<String> names = new ArrayList<>(parts.size());
+        for (DictIdentifier ident : parts) {
+            names.add(ident.getName());
+        }
+        return names;
+    }
+
     public boolean canMatch(DictItemIdentifier ident, boolean byName, boolean byCategory) {
         for (DictIdentifier ident1 : parts) {
             for (DictIdentifier ident2 : ident.parts) {

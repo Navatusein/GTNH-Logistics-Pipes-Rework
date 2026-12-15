@@ -1,9 +1,12 @@
 package logisticspipes.crafting.patternStack;
 
+import java.util.Objects;
+
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 
+import logisticspipes.utils.item.ItemIdentifier;
 import logisticspipes.utils.item.ItemIdentifierStack;
 
 public class PatternItemStack implements IPatternStack {
@@ -15,9 +18,51 @@ public class PatternItemStack implements IPatternStack {
     private static final String AMOUNT_TAG = "lpCount";
 
     private final ItemIdentifierStack stack;
+    // how a pattern ingredient may be substituted: any item with this ore dictionary name, and/or the same item with
+    // any NBT. Only on the ingredients a pattern hands out, never saved with the stack
+    private String oreName;
+    private boolean ignoreNbt;
 
     public PatternItemStack(ItemIdentifierStack stack) {
         this.stack = stack;
+    }
+
+    /**
+     * @return this ingredient, taking items with that ore dictionary name (null for none) and the same item with any
+     *         NBT if {@code ignoreNbt}
+     */
+    public PatternItemStack withSubstitution(String oreName, boolean ignoreNbt) {
+        this.oreName = oreName == null || oreName.isEmpty() ? null : oreName;
+        this.ignoreNbt = ignoreNbt;
+        return this;
+    }
+
+    public String getOreName() {
+        return oreName;
+    }
+
+    public boolean isIgnoreNbt() {
+        return ignoreNbt;
+    }
+
+    public boolean hasSubstitution() {
+        return oreName != null || ignoreNbt;
+    }
+
+    /**
+     * @return whether that item may be used for this ingredient: the item itself, or a substitute it allows
+     */
+    public boolean acceptsItem(ItemIdentifier item) {
+        if (item == null) {
+            return false;
+        }
+        if (stack.getItem().equals(item)) {
+            return true;
+        }
+        if (ignoreNbt && stack.getItem().equalsWithoutNBT(item)) {
+            return true;
+        }
+        return oreName != null && item.getDictIdentifiers() != null && item.getDictIdentifiers().hasName(oreName);
     }
 
     public static PatternItemStack fromItemStack(ItemStack stack) {
@@ -71,12 +116,14 @@ public class PatternItemStack implements IPatternStack {
 
     @Override
     public boolean canMerge(IPatternStack other) {
-        return other instanceof PatternItemStack && stack.getItem().equals(((PatternItemStack) other).stack.getItem());
+        return other instanceof PatternItemStack otherItem && stack.getItem().equals(otherItem.stack.getItem())
+                && Objects.equals(oreName, otherItem.oreName)
+                && ignoreNbt == otherItem.ignoreNbt;
     }
 
     @Override
     public PatternItemStack copy() {
-        return new PatternItemStack(stack.clone());
+        return new PatternItemStack(stack.clone()).withSubstitution(oreName, ignoreNbt);
     }
 
     @Override

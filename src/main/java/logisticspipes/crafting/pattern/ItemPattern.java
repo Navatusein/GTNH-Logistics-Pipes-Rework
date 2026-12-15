@@ -39,7 +39,9 @@ public class ItemPattern extends LogisticsItem implements IGuiHolder<PlayerInven
 
     public static AbstractPattern fromStack(ItemStack pattern) {
         if (pattern != null && pattern.getItem() instanceof ItemPattern) {
-            return ((ItemPattern) pattern.getItem()).createPattern(pattern);
+            AbstractPattern recipe = ((ItemPattern) pattern.getItem()).createPattern(pattern);
+            recipe.convertLegacySubstitutionFlags();
+            return recipe;
         }
         return new DefaultPattern(pattern);
     }

@@ -1,5 +1,7 @@
 package logisticspipes.pipes.upgrades;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -27,6 +29,7 @@ import logisticspipes.utils.DeprecatedContent;
 import logisticspipes.utils.ISimpleInventoryEventHandler;
 import logisticspipes.utils.PlayerCollectionList;
 import logisticspipes.utils.gui.DummyContainer;
+import logisticspipes.utils.item.ItemIdentifierInventory;
 import logisticspipes.utils.item.SimpleStackInventory;
 import lombok.Getter;
 
@@ -44,6 +47,10 @@ public class UpgradeManager implements ISimpleInventoryEventHandler, ISlotUpgrad
 
     private final IPipeUpgrade[] upgrades = new IPipeUpgrade[9];
     private final CoreRoutedPipe pipe;
+    // a pipe may use only the first slots, one upgrade in each (see limitSlots)
+    private int usableSlots = 9;
+    // upgrades that no longer fit after limitSlots, dropped at the pipe once its world is there
+    private final List<ItemStack> overflow = new ArrayList<>();
     private int securityDelay = 0;
 
     /* cached attributes */
@@ -72,8 +79,70 @@ public class UpgradeManager implements ISimpleInventoryEventHandler, ISlotUpgrad
         secInv.addListener(this);
     }
 
+    /**
+     * Lets the pipe use only the first {@code slots} upgrade slots, one upgrade in each. Upgrades saved in other slots
+     * or as stacks move into free usable slots on load; what doesn't fit drops at the pipe.
+     */
+    public void limitSlots(int slots) {
+        usableSlots = Math.max(1, Math.min(inv.getSizeInventory(), slots));
+        inv.setInventoryStackLimit(1);
+    }
+
+    public int getUsableSlots() {
+        return usableSlots;
+    }
+
+    private void fitIntoUsableSlots() {
+        if (inv.getInventoryStackLimit() > 1) {
+            return;
+        }
+        List<ItemStack> loose = new ArrayList<>();
+        for (int slot = 0; slot < inv.getSizeInventory(); slot++) {
+            ItemStack stack = inv.getStackInSlot(slot);
+            if (stack == null) {
+                continue;
+            }
+            if (slot >= usableSlots) {
+                loose.add(stack);
+                inv.setInventorySlotContents(slot, null);
+            } else if (stack.stackSize > 1) {
+                loose.add(stack.splitStack(stack.stackSize - 1));
+            }
+        }
+        for (ItemStack stack : loose) {
+            while (stack.stackSize > 0) {
+                int free = firstFreeUsableSlot();
+                if (free < 0) {
+                    overflow.add(stack);
+                    break;
+                }
+                inv.setInventorySlotContents(free, stack.splitStack(1));
+            }
+        }
+    }
+
+    private int firstFreeUsableSlot() {
+        for (int slot = 0; slot < usableSlots; slot++) {
+            if (inv.getStackInSlot(slot) == null) {
+                return slot;
+            }
+        }
+        return -1;
+    }
+
+    private void dropOverflow() {
+        if (overflow.isEmpty() || pipe == null || pipe.getWorld() == null || MainProxy.isClient(pipe.getWorld())) {
+            return;
+        }
+        for (ItemStack stack : overflow) {
+            ItemIdentifierInventory.dropItems(pipe.getWorld(), stack, pipe.getX(), pipe.getY(), pipe.getZ());
+        }
+        overflow.clear();
+    }
+
     public void readFromNBT(NBTTagCompound nbttagcompound) {
         inv.readFromNBT(nbttagcompound, "UpgradeInventory_");
+        fitIntoUsableSlots();
         sneakyInv.readFromNBT(nbttagcompound, "SneakyUpgradeInventory_");
         secInv.readFromNBT(nbttagcompound, "SecurityInventory_");
 
@@ -390,9 +459,7 @@ public class UpgradeManager implements ISimpleInventoryEventHandler, ISlotUpgrad
 
     /** Whether the upgrade may go into the slot, from the GUI or with the card in hand. */
     public boolean isUpgradeAllowed(int slot, ItemStack stack) {
-        if (slot < 0 || slot >= inv.getSizeInventory()
-                || stack == null
-                || stack.getItem() != LogisticsPipes.UpgradeItem) {
+        if (slot < 0 || slot >= usableSlots || stack == null || stack.getItem() != LogisticsPipes.UpgradeItem) {
             return false;
         }
         IPipeUpgrade upgrade = LogisticsPipes.UpgradeItem.getUpgradeForItem(stack, null);
@@ -412,6 +479,7 @@ public class UpgradeManager implements ISimpleInventoryEventHandler, ISlotUpgrad
     }
 
     public void securityTick() {
+        dropOverflow();
         if ((getSecurityID()) != null) {
             if (!SimpleServiceLocator.securityStationManager.isAuthorized(uuidS)) {
                 securityDelay++;

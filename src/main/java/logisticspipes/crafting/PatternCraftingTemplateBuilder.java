@@ -2,11 +2,11 @@ package logisticspipes.crafting;
 
 import net.minecraft.item.ItemStack;
 
-import logisticspipes.crafting.pattern.AbstractPattern;
 import logisticspipes.crafting.pattern.PatternHandler;
 import logisticspipes.crafting.pattern.PatternRecipeSnapshot;
 import logisticspipes.crafting.patternStack.IPatternStack;
 import logisticspipes.crafting.patternStack.PatternFluidStack;
+import logisticspipes.crafting.patternStack.PatternItemStack;
 import logisticspipes.crafting.patternStack.PatternStackHelper;
 import logisticspipes.request.BaseCraftingTemplate;
 import logisticspipes.request.ICraftingTemplate;
@@ -204,11 +204,10 @@ class PatternCraftingTemplateBuilder {
             if (ingredient == null || ingredient.getAmount() <= 0) {
                 continue;
             }
-            ItemIdentifierStack item = PatternStackHelper.asSolidStack(ingredient);
-            if (item != null) {
+            if (ingredient instanceof PatternItemStack item) {
                 module.debug("template ingredient slot=%d inputSlot=%d item=%s", slot, inputSlot, item);
                 template.addIngredient(
-                        createItemIngredientResource(item, recipe.getPattern()),
+                        createItemIngredientResource(item),
                         new PatternTargetInformation(slot, inputSlot));
                 continue;
             }
@@ -227,18 +226,16 @@ class PatternCraftingTemplateBuilder {
      * OreDict and NBT flags are intentionally applied only here, so later staged fulfilment follows the concrete tree
      * that was selected.
      */
-    private IResource createItemIngredientResource(ItemIdentifierStack item, AbstractPattern pattern) {
-        ItemIdentifierStack ingredient = item.clone();
-        boolean useOreDict = pattern.isOreDictSubstitutionEnabled()
-                && ingredient.getItem().getDictIdentifiers() != null;
-        boolean ignoreNbt = pattern.isIgnoreNbtEnabled();
-        if (!useOreDict && !ignoreNbt) {
+    private IResource createItemIngredientResource(PatternItemStack item) {
+        ItemIdentifierStack ingredient = item.getItemIdentifierStack().clone();
+        if (!item.hasSubstitution()) {
             return new ItemResource(ingredient, module);
         }
         DictResource resource = new DictResource(ingredient, module);
-        resource.use_od = useOreDict;
-        resource.ignore_nbt = ignoreNbt;
-        resource.match_same_item = useOreDict || ignoreNbt;
+        resource.use_od = item.getOreName() != null;
+        resource.ore_name = item.getOreName();
+        resource.ignore_nbt = item.isIgnoreNbt();
+        resource.match_same_item = true;
         return resource;
     }
 }

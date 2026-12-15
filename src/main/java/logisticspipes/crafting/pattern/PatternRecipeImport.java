@@ -28,21 +28,34 @@ public final class PatternRecipeImport {
     private static final String INPUTS_TAG = "inputs";
     private static final String OUTPUTS_TAG = "outputs";
     private static final String SLOT_TAG = "importSlot";
+    private static final String ALTERNATIVES_TAG = "importAlternatives";
 
     private final boolean processing;
     private final List<IPatternStack> inputs;
     private final List<Integer> inputSlots;
     private final List<IPatternStack> outputs;
+    // per input: every ingredient the recipe takes there, the input among them; null or one entry for none
+    private final List<List<IPatternStack>> inputAlternatives;
 
     public PatternRecipeImport(boolean processing, List<IPatternStack> inputs, List<Integer> inputSlots,
             List<IPatternStack> outputs) {
+        this(processing, inputs, inputSlots, null, outputs);
+    }
+
+    public PatternRecipeImport(boolean processing, List<IPatternStack> inputs, List<Integer> inputSlots,
+            List<List<IPatternStack>> inputAlternatives, List<IPatternStack> outputs) {
         if (inputs.size() != inputSlots.size()) {
             throw new IllegalArgumentException("Every input needs a target slot");
         }
         this.processing = processing;
         this.inputs = inputs;
         this.inputSlots = inputSlots;
+        this.inputAlternatives = inputAlternatives;
         this.outputs = outputs;
+    }
+
+    private List<IPatternStack> alternativesOf(int input) {
+        return inputAlternatives == null || input >= inputAlternatives.size() ? null : inputAlternatives.get(input);
     }
 
     public boolean isProcessing() {
@@ -75,12 +88,24 @@ public final class PatternRecipeImport {
         AbstractPattern pattern = ItemPattern.fromStack(patternStack);
         List<IPatternStack> validInputs = new ArrayList<>();
         List<Integer> validSlots = new ArrayList<>();
+        List<List<IPatternStack>> validAlternatives = new ArrayList<>();
         for (int i = 0; i < inputs.size(); i++) {
             int slot = inputSlots.get(i);
             IPatternStack input = clampAmount(inputs.get(i));
             if (input != null && slot >= 0 && slot < pattern.getIngredientSlotCount()) {
                 validInputs.add(input);
                 validSlots.add(slot);
+                List<IPatternStack> alternatives = null;
+                if (alternativesOf(i) != null) {
+                    alternatives = new ArrayList<>();
+                    for (IPatternStack alternative : alternativesOf(i)) {
+                        IPatternStack clamped = clampAmount(alternative);
+                        if (clamped != null) {
+                            alternatives.add(clamped);
+                        }
+                    }
+                }
+                validAlternatives.add(alternatives);
             }
         }
         List<IPatternStack> validOutputs = new ArrayList<>();
@@ -90,7 +115,7 @@ public final class PatternRecipeImport {
                 validOutputs.add(clamped);
             }
         }
-        pattern.setInputsAndOutputs(validInputs, validSlots, validOutputs);
+        pattern.setInputsAndOutputs(validInputs, validSlots, validAlternatives, validOutputs);
     }
 
     private static IPatternStack clampAmount(IPatternStack stack) {
@@ -113,6 +138,16 @@ public final class PatternRecipeImport {
             NBTTagCompound stackTag = new NBTTagCompound();
             inputs.get(i).writeToNBT(stackTag);
             stackTag.setInteger(SLOT_TAG, inputSlots.get(i));
+            List<IPatternStack> alternatives = alternativesOf(i);
+            if (alternatives != null && alternatives.size() > 1) {
+                NBTTagList alternativeList = new NBTTagList();
+                for (int a = 0; a < alternatives.size() && a < AbstractPattern.MAX_ALTERNATIVES; a++) {
+                    NBTTagCompound alternativeTag = new NBTTagCompound();
+                    alternatives.get(a).writeToNBT(alternativeTag);
+                    alternativeList.appendTag(alternativeTag);
+                }
+                stackTag.setTag(ALTERNATIVES_TAG, alternativeList);
+            }
             inputList.appendTag(stackTag);
         }
         tag.setTag(INPUTS_TAG, inputList);
@@ -129,6 +164,7 @@ public final class PatternRecipeImport {
     public static PatternRecipeImport readFromNBT(NBTTagCompound tag) {
         List<IPatternStack> inputs = new ArrayList<>();
         List<Integer> inputSlots = new ArrayList<>();
+        List<List<IPatternStack>> alternatives = new ArrayList<>();
         NBTTagList inputList = tag.getTagList(INPUTS_TAG, 10);
         for (int i = 0; i < inputList.tagCount(); i++) {
             NBTTagCompound stackTag = inputList.getCompoundTagAt(i);
@@ -136,6 +172,15 @@ public final class PatternRecipeImport {
             if (stack != null) {
                 inputs.add(stack);
                 inputSlots.add(stackTag.getInteger(SLOT_TAG));
+                NBTTagList alternativeList = stackTag.getTagList(ALTERNATIVES_TAG, 10);
+                List<IPatternStack> slotAlternatives = new ArrayList<>();
+                for (int a = 0; a < alternativeList.tagCount() && a < AbstractPattern.MAX_ALTERNATIVES; a++) {
+                    IPatternStack alternative = IPatternStack.readFromNBT(alternativeList.getCompoundTagAt(a));
+                    if (alternative != null) {
+                        slotAlternatives.add(alternative);
+                    }
+                }
+                alternatives.add(slotAlternatives.size() > 1 ? slotAlternatives : null);
             }
         }
         List<IPatternStack> outputs = new ArrayList<>();
@@ -146,6 +191,6 @@ public final class PatternRecipeImport {
                 outputs.add(stack);
             }
         }
-        return new PatternRecipeImport(tag.getBoolean(PROCESSING_TAG), inputs, inputSlots, outputs);
+        return new PatternRecipeImport(tag.getBoolean(PROCESSING_TAG), inputs, inputSlots, alternatives, outputs);
     }
 }

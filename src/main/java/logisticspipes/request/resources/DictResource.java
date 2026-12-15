@@ -30,6 +30,8 @@ public class DictResource implements IResource {
     public boolean use_category = false;
     // require one concrete item identity to satisfy this resource
     public boolean match_same_item = false;
+    // with use_od: only items that have this ore dictionary name, instead of any name the item shares
+    public String ore_name = null;
 
     public DictResource(ItemIdentifierStack stack, IRequestItems requester) {
         this.stack = stack;
@@ -45,6 +47,7 @@ public class DictResource implements IResource {
         ignore_nbt = bits.get(2);
         use_category = bits.get(3);
         match_same_item = bits.get(4);
+        ore_name = bits.get(5) ? data.readUTF() : null;
     }
 
     @Override
@@ -56,7 +59,11 @@ public class DictResource implements IResource {
         bits.set(2, ignore_nbt);
         bits.set(3, use_category);
         bits.set(4, match_same_item);
+        bits.set(5, ore_name != null);
         data.writeBitSet(bits);
+        if (ore_name != null) {
+            data.writeUTF(ore_name);
+        }
     }
 
     @Override
@@ -71,7 +78,12 @@ public class DictResource implements IResource {
 
     @Override
     public boolean matches(ItemIdentifier other, MatchSettings settings) {
-        if (use_od || use_category) {
+        if (use_od && ore_name != null
+                && other.getDictIdentifiers() != null
+                && other.getDictIdentifiers().hasName(ore_name)) {
+            return true;
+        }
+        if ((use_od && ore_name == null) || use_category) {
             if (stack.getItem().getDictIdentifiers() != null && other.getDictIdentifiers() != null) {
                 if (stack.getItem().getDictIdentifiers().canMatch(other.getDictIdentifiers(), true, use_category)) {
                     return true;
@@ -112,21 +124,22 @@ public class DictResource implements IResource {
         ItemIdentifierStack stack = this.stack.clone();
         stack.setStackSize(stack.getStackSize() * multiplier);
         DictResource clone = new DictResource(stack, requester);
-        clone.use_od = use_od;
-        clone.ignore_dmg = ignore_dmg;
-        clone.ignore_nbt = ignore_nbt;
-        clone.use_category = use_category;
-        clone.match_same_item = match_same_item;
+        clone.copyFlagsFrom(this);
         return clone;
+    }
+
+    private void copyFlagsFrom(DictResource other) {
+        use_od = other.use_od;
+        ignore_dmg = other.ignore_dmg;
+        ignore_nbt = other.ignore_nbt;
+        use_category = other.use_category;
+        match_same_item = other.match_same_item;
+        ore_name = other.ore_name;
     }
 
     public DictResource clone() {
         DictResource clone = new DictResource(this.stack.clone(), requester);
-        clone.use_od = use_od;
-        clone.ignore_dmg = ignore_dmg;
-        clone.ignore_nbt = ignore_nbt;
-        clone.use_category = use_category;
-        clone.match_same_item = match_same_item;
+        clone.copyFlagsFrom(this);
         return clone;
     }
 
@@ -148,6 +161,7 @@ public class DictResource implements IResource {
             if (((DictResource) resource).use_od == use_od && ((DictResource) resource).ignore_dmg == ignore_dmg
                     && ((DictResource) resource).ignore_nbt == ignore_nbt
                     && ((DictResource) resource).use_category == use_category
+                    && Objects.equal(((DictResource) resource).ore_name, ore_name)
                     && ((DictResource) resource).getItem().equals(getItem())) {
                 stack.setStackSize(stack.getStackSize() + withAmount);
                 return true;
@@ -161,11 +175,7 @@ public class DictResource implements IResource {
         ItemIdentifierStack stack = this.stack.clone();
         stack.setStackSize(amount);
         DictResource clone = new DictResource(stack, requester);
-        clone.use_od = use_od;
-        clone.ignore_dmg = ignore_dmg;
-        clone.ignore_nbt = ignore_nbt;
-        clone.use_category = use_category;
-        clone.match_same_item = match_same_item;
+        clone.copyFlagsFrom(this);
         return clone;
     }
 
@@ -195,7 +205,7 @@ public class DictResource implements IResource {
         }
         builder.append(" [");
         builder.append(use_od ? ChatColor.GREEN : ChatColor.RED);
-        builder.append("OreDict");
+        builder.append(ore_name != null ? ore_name : "OreDict");
         builder.append(ChatColor.GRAY);
         builder.append(", ");
         builder.append(use_category ? ChatColor.GREEN : ChatColor.RED);
@@ -248,15 +258,20 @@ public class DictResource implements IResource {
             return DictResource.this.getBitSet();
         }
 
+        private String getOreName() {
+            return ore_name;
+        }
+
         @Override
         public int hashCode() {
-            return Objects.hashCode(getItem(), getBitSet());
+            return Objects.hashCode(getItem(), getBitSet(), getOreName());
         }
 
         @Override
         public boolean equals(Object obj) {
             if (obj instanceof Identifier id) {
-                return id.getItem().equals(getItem()) && id.getBitSet().equals(getBitSet());
+                return id.getItem().equals(getItem()) && id.getBitSet().equals(getBitSet())
+                        && Objects.equal(id.getOreName(), getOreName());
             }
             return false;
         }

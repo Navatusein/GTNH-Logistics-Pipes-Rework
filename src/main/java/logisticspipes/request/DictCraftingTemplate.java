@@ -7,6 +7,8 @@ package logisticspipes.request;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.google.common.base.Objects;
+
 import logisticspipes.interfaces.routing.ICraftItems;
 import logisticspipes.request.resources.DictResource;
 import logisticspipes.request.resources.IResource;
@@ -60,7 +62,8 @@ public class DictCraftingTemplate extends BaseCraftingTemplate {
         if (type instanceof DictResource) {
             return type.matches(_result.getItem(), IResource.MatchSettings.NORMAL)
                     && _result.matches(((DictResource) type).getItem(), IResource.MatchSettings.NORMAL)
-                    && _result.getBitSet().equals(((DictResource) type).getBitSet());
+                    && _result.getBitSet().equals(((DictResource) type).getBitSet())
+                    && Objects.equal(_result.ore_name, ((DictResource) type).ore_name);
         }
         return false;
     }

@@ -12,6 +12,7 @@ import net.minecraft.world.World;
 import logisticspipes.crafting.pattern.PatternHandler;
 import logisticspipes.crafting.pattern.PatternRecipeSnapshot;
 import logisticspipes.crafting.patternStack.IPatternStack;
+import logisticspipes.crafting.patternStack.PatternItemStack;
 import logisticspipes.crafting.patternStack.PatternStackHelper;
 import logisticspipes.interfaces.routing.IRequestFluid;
 import logisticspipes.interfaces.routing.IRequestItems;
@@ -122,7 +123,7 @@ final class PatternCraftingIngredientPlanner {
         }
         int amount = 0;
         for (PatternIngredientTarget ingredient : plan.ingredients) {
-            if (ingredientMatchesItem(pattern, ingredient.stack(), item)) {
+            if (ingredientMatchesItem(ingredient.stack(), item)) {
                 amount += ingredient.stack().getAmount();
             }
         }
@@ -130,10 +131,8 @@ final class PatternCraftingIngredientPlanner {
         return amount;
     }
 
-    private boolean ingredientMatchesItem(ItemStack pattern, IPatternStack ingredient, ItemIdentifier item) {
-        ItemIdentifierStack expected = PatternStackHelper.asSolidStack(ingredient);
-        PatternRecipeSnapshot recipe = patternHandler.getRecipe(pattern);
-        return expected != null && itemMatchesPatternIngredient(recipe, expected.getItem(), item);
+    private static boolean ingredientMatchesItem(IPatternStack ingredient, ItemIdentifier item) {
+        return ingredient instanceof PatternItemStack itemIngredient && itemIngredient.acceptsItem(item);
     }
 
     int bufferedIngredientAmount(int patternSlot, ItemStack pattern, IPatternStack ingredient) {
@@ -156,12 +155,11 @@ final class PatternCraftingIngredientPlanner {
         if (buffered == null) {
             return 0;
         }
-        PatternRecipeSnapshot recipe = patternHandler.getRecipe(pattern);
         for (IPatternStack stack : buffered) {
             ItemIdentifierStack bufferedItem = PatternStackHelper.asSolidStack(stack);
             if (bufferedItem != null && ingredientAmount(pattern, bufferedItem.getItem()) > 0
                     && ingredientAmount(pattern, item) > 0
-                    && itemMatchesPatternIngredient(recipe, bufferedItem.getItem(), item)) {
+                    && interchangeable(pattern, bufferedItem.getItem(), item)) {
                 amount += stack.getAmount();
             }
         }
@@ -174,39 +172,36 @@ final class PatternCraftingIngredientPlanner {
     }
 
     int requestedItemAmount(int patternSlot, ItemStack pattern, ItemIdentifier item) {
-        PatternRecipeSnapshot recipe = patternHandler.getRecipe(pattern);
         return requestedIngredient.amountMatching(patternSlot, requested -> {
             ItemIdentifierStack requestedItem = PatternStackHelper.asSolidStack(requested);
             return requestedItem != null && ingredientAmount(pattern, requestedItem.getItem()) > 0
                     && ingredientAmount(pattern, item) > 0
-                    && itemMatchesPatternIngredient(recipe, requestedItem.getItem(), item);
+                    && interchangeable(pattern, requestedItem.getItem(), item);
         });
     }
 
     int requestedItemAmount(PatternCraftingReference owner, ItemStack pattern, ItemIdentifier item) {
-        PatternRecipeSnapshot recipe = patternHandler.getRecipe(pattern);
         return requestedIngredient.amountMatching(owner, requested -> {
             ItemIdentifierStack requestedItem = PatternStackHelper.asSolidStack(requested);
             return requestedItem != null && ingredientAmount(pattern, requestedItem.getItem()) > 0
                     && ingredientAmount(pattern, item) > 0
-                    && itemMatchesPatternIngredient(recipe, requestedItem.getItem(), item);
+                    && interchangeable(pattern, requestedItem.getItem(), item);
         });
     }
 
     int removeRequestedItem(PatternCraftingReference owner, int patternSlot, ItemStack pattern, ItemIdentifier item,
             int amount) {
-        PatternRecipeSnapshot recipe = patternHandler.getRecipe(pattern);
         return requestedIngredient.removeMatching(owner, patternSlot, amount, requested -> {
             ItemIdentifierStack requestedItem = PatternStackHelper.asSolidStack(requested);
             return requestedItem != null && ingredientAmount(pattern, requestedItem.getItem()) > 0
                     && ingredientAmount(pattern, item) > 0
-                    && itemMatchesPatternIngredient(recipe, requestedItem.getItem(), item);
+                    && interchangeable(pattern, requestedItem.getItem(), item);
         });
     }
 
     boolean requiresConcreteIngredientPlanning(ItemStack pattern) {
         PatternRecipeSnapshot recipe = patternHandler.getRecipe(pattern);
-        return recipe != null && (recipe.isOreDictSubstitutionEnabled() || recipe.isIgnoreNbtEnabled());
+        return recipe != null && recipe.hasIngredientSubstitutions();
     }
 
     List<PatternIngredientAssignment> buildBufferedIngredientPlan(int patternSlot, ItemStack pattern, int sets) {
@@ -330,27 +325,29 @@ final class PatternCraftingIngredientPlanner {
     private boolean ingredientMatchesStack(ItemStack pattern, IPatternStack ingredient, IPatternStack buffered) {
         ItemIdentifierStack item = PatternStackHelper.asSolidStack(buffered);
         if (item != null) {
-            return ingredientMatchesItem(pattern, ingredient, item.getItem());
+            return ingredientMatchesItem(ingredient, item.getItem());
         }
         FluidIdentifier fluid = PatternStackHelper.asFluid(buffered);
         return fluid != null && PatternStackHelper.matches(ingredient, fluid);
     }
 
-    private boolean itemMatchesPatternIngredient(PatternRecipeSnapshot recipe, ItemIdentifier expected,
-            ItemIdentifier actual) {
-        if (expected == null || actual == null) {
+    /**
+     * @return whether the two items are the same or one ingredient of the pattern takes both, so either may stand for
+     *         the other
+     */
+    private boolean interchangeable(ItemStack pattern, ItemIdentifier a, ItemIdentifier b) {
+        if (a == null || b == null) {
             return false;
         }
-        if (expected.equals(actual)) {
+        if (a.equals(b)) {
             return true;
         }
-        if (recipe != null && recipe.isIgnoreNbtEnabled() && expected.equalsWithoutNBT(actual)) {
-            return true;
+        for (PatternIngredientTarget ingredient : getIngredientTargets(pattern)) {
+            if (ingredientMatchesItem(ingredient.stack(), a) && ingredientMatchesItem(ingredient.stack(), b)) {
+                return true;
+            }
         }
-        return recipe != null && recipe.isOreDictSubstitutionEnabled()
-                && expected.getDictIdentifiers() != null
-                && actual.getDictIdentifiers() != null
-                && expected.getDictIdentifiers().canMatch(actual.getDictIdentifiers(), true, false);
+        return false;
     }
 
     private List<PatternIngredientAssignment> buildBufferedIngredientPlan(int patternSlot, ItemStack pattern,

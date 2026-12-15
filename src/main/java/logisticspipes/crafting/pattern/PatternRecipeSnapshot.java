@@ -183,11 +183,7 @@ public final class PatternRecipeSnapshot {
         return fluid == null ? 0 : fluidIngredientAmounts.getOrDefault(fluid, 0);
     }
 
-    public boolean isOreDictSubstitutionEnabled() {
-        return pattern.isOreDictSubstitutionEnabled();
-    }
-
-    public boolean isIgnoreNbtEnabled() {
-        return pattern.isIgnoreNbtEnabled();
+    public boolean hasIngredientSubstitutions() {
+        return pattern.hasIngredientSubstitutions();
     }
 }
