@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.Callable;
@@ -24,6 +25,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.IIcon;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
@@ -38,10 +40,12 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import logisticspipes.LPConstants;
 import logisticspipes.LogisticsPipes;
+import logisticspipes.blocks.LogisticsSecurityTileEntity;
 import logisticspipes.config.Configs;
+import logisticspipes.interfaces.IBlockShapedPipe;
+import logisticspipes.interfaces.IBlockShapedPipe.BlockTextures;
 import logisticspipes.interfaces.IRotationProvider;
 import logisticspipes.items.ItemLogisticsPipe;
-import logisticspipes.pipes.PipeBlockRequestTable;
 import logisticspipes.proxy.MainProxy;
 import logisticspipes.proxy.SimpleServiceLocator;
 import logisticspipes.proxy.buildcraft.subproxies.IBCClickResult;
@@ -49,6 +53,7 @@ import logisticspipes.proxy.buildcraft.subproxies.IBCPipePluggable;
 import logisticspipes.renderer.newpipe.LogisticsNewRenderPipe;
 import logisticspipes.textures.Textures;
 import logisticspipes.ticks.QueuedTasks;
+import logisticspipes.transport.ClumpTransit;
 import logisticspipes.utils.MatrixTranformations;
 import logisticspipes.utils.tuples.LPPosition;
 
@@ -58,6 +63,10 @@ public class LogisticsBlockGenericPipe extends BlockContainer {
         super(Material.glass);
         setRenderAllSides();
         setCreativeTab(null);
+    }
+
+    private static ItemStack makePipeDrop(CoreUnroutedPipe pipe, int damage) {
+        return new ItemStack(pipe.item, 1, damage);
     }
 
     @Override
@@ -77,7 +86,7 @@ public class LogisticsBlockGenericPipe extends BlockContainer {
             if (pipe != null) {
                 if (pipe.item != null && (pipe.canBeDestroyed() || pipe.destroyByPlayer())) {
                     list.addAll(pipe.dropContents());
-                    list.add(new ItemStack(pipe.item, 1, damageDropped(metadata)));
+                    list.add(makePipeDrop(pipe, damageDropped(metadata)));
                 } else if (pipe.item != null) {
                     LogisticsBlockGenericPipe.cacheTileToPreventRemoval(pipe);
                 }
@@ -94,9 +103,8 @@ public class LogisticsBlockGenericPipe extends BlockContainer {
         if (!(tile instanceof LogisticsTileGenericPipe)) {
             return null;
         }
-        if (((LogisticsTileGenericPipe) tile).pipe instanceof PipeBlockRequestTable) {
-            PipeBlockRequestTable table = (PipeBlockRequestTable) ((LogisticsTileGenericPipe) tile).pipe;
-            return table.getTextureFor(l);
+        if (((LogisticsTileGenericPipe) tile).pipe instanceof IBlockShapedPipe) {
+            return getBlockShapedTexture((LogisticsTileGenericPipe) tile, l);
         }
         if (((LogisticsTileGenericPipe) tile).renderState.textureArray != null) {
             return ((LogisticsTileGenericPipe) tile).renderState.textureArray[l];
@@ -109,7 +117,7 @@ public class LogisticsBlockGenericPipe extends BlockContainer {
             List<AxisAlignedBB> arraylist, Entity par7Entity) {
         TileEntity tile = world.getTileEntity(i, j, k);
         if (tile instanceof LogisticsTileGenericPipe
-                && ((LogisticsTileGenericPipe) tile).pipe instanceof PipeBlockRequestTable) {
+                && ((LogisticsTileGenericPipe) tile).pipe instanceof IBlockShapedPipe) {
             setBlockBounds(0, 0, 0, 1, 1, 1);
             super.addCollisionBoxesToList(world, i, j, k, axisalignedbb, arraylist, par7Entity);
             return;
@@ -231,7 +239,7 @@ public class LogisticsBlockGenericPipe extends BlockContainer {
     public AxisAlignedBB getSelectedBoundingBoxFromPool(World world, int x, int y, int z) {
         TileEntity tile = world.getTileEntity(x, y, z);
         if (tile instanceof LogisticsTileGenericPipe
-                && ((LogisticsTileGenericPipe) tile).pipe instanceof PipeBlockRequestTable) {
+                && (((LogisticsTileGenericPipe) tile).pipe instanceof IBlockShapedPipe || isClientGridMode(tile))) {
             return AxisAlignedBB.getBoundingBox(
                     (double) x + 0,
                     (double) y + 0,
@@ -257,11 +265,23 @@ public class LogisticsBlockGenericPipe extends BlockContainer {
         return super.getSelectedBoundingBoxFromPool(world, x, y, z).expand(-0.85F, -0.85F, -0.85F);
     }
 
+    /**
+     * @return true on the client while the player is in the grid mode at a logistics pipe (shift + wrench, or a
+     *         screwdriver at a pipe with a working side): it is a full block then, so the whole face is the grid of
+     *         {@link PipeSideGrid}
+     */
+    private static boolean isClientGridMode(TileEntity tile) {
+        // the client player comes through the proxy, so this common class doesn't touch client-only classes
+        return ((LogisticsTileGenericPipe) tile).pipe instanceof CoreRoutedPipe routed && tile.getWorldObj() != null
+                && tile.getWorldObj().isRemote
+                && PipeSideGrid.isGridMode(MainProxy.proxy.getClientPlayer(), routed);
+    }
+
     @Override
     public MovingObjectPosition collisionRayTrace(World world, int x, int y, int z, Vec3 origin, Vec3 direction) {
         TileEntity tile = world.getTileEntity(x, y, z);
         if (tile instanceof LogisticsTileGenericPipe
-                && ((LogisticsTileGenericPipe) tile).pipe instanceof PipeBlockRequestTable) {
+                && (((LogisticsTileGenericPipe) tile).pipe instanceof IBlockShapedPipe || isClientGridMode(tile))) {
             setBlockBoundsBasedOnState(world, x, y, z);
             origin = origin.addVector((-x), (-y), (-z));
             direction = direction.addVector((-x), (-y), (-z));
@@ -507,15 +527,47 @@ public class LogisticsBlockGenericPipe extends BlockContainer {
                 && par1Vec3.yCoord <= maxY;
     }
 
-    public static IIcon getRequestTableTextureFromSide(int l) {
+    /**
+     * @return the texture of that side of a pipe that stands in the world as a block
+     */
+    @SideOnly(Side.CLIENT)
+    public static IIcon getBlockShapedTexture(LogisticsTileGenericPipe tile, int l) {
         ForgeDirection dir = ForgeDirection.getOrientation(l);
+        boolean connected = dir != ForgeDirection.UP && dir != ForgeDirection.DOWN
+                && tile.renderState.pipeConnectionMatrix.isConnected(dir);
+        boolean routed = connected && tile.renderState.textureMatrix.getTextureIndex(dir) == 1;
+        if (LogisticsPipes.getClientPlayerConfig().isUseNewRenderer()) {
+            if (!connected) {
+                return Textures.LOGISTICS_REQUEST_TABLE_NEW_EMPTY;
+            }
+            return routed ? Textures.LOGISTICS_REQUEST_TABLE_NEW_ROUTED : Textures.LOGISTICS_REQUEST_TABLE_NEW_UNROUTED;
+        }
+        BlockTextures textures = ((IBlockShapedPipe) tile.pipe).getBlockTextures();
         switch (dir) {
             case UP:
-                return Textures.LOGISTICS_REQUEST_TABLE[0];
+                return textures.top;
             case DOWN:
-                return Textures.LOGISTICS_REQUEST_TABLE[1];
+                return textures.bottom;
             default:
-                return Textures.LOGISTICS_REQUEST_TABLE[4];
+                if (!connected) {
+                    return textures.emptySide;
+                }
+                return routed ? textures.routedSide : textures.unroutedSide;
+        }
+    }
+
+    /**
+     * @return the texture of that side of the item of a pipe that stands in the world as a block
+     */
+    public static IIcon getBlockShapedItemTexture(IBlockShapedPipe pipe, int l) {
+        BlockTextures textures = pipe.getBlockTextures();
+        switch (ForgeDirection.getOrientation(l)) {
+            case UP:
+                return textures.top;
+            case DOWN:
+                return textures.bottom;
+            default:
+                return textures.emptySide;
         }
     }
 
@@ -625,7 +677,7 @@ public class LogisticsBlockGenericPipe extends BlockContainer {
         TileEntity tile = world.getTileEntity(x, y, z);
 
         if (tile instanceof LogisticsTileGenericPipe) {
-            if (((LogisticsTileGenericPipe) tile).pipe instanceof PipeBlockRequestTable) {
+            if (((LogisticsTileGenericPipe) tile).pipe instanceof IBlockShapedPipe) {
                 return true;
             }
             return ((LogisticsTileGenericPipe) tile).isSolidOnSide(side);
@@ -643,6 +695,12 @@ public class LogisticsBlockGenericPipe extends BlockContainer {
         if (!LogisticsBlockGenericPipe.isValid(pipe)) {
             return;
         }
+        // clumps travelling through this pipe finish, drop or turn back before the tile is gone
+        ClumpTransit.onPipeRemoved(
+                pipe.container.getWorldObj(),
+                pipe.container.xCoord,
+                pipe.container.yCoord,
+                pipe.container.zCoord);
 
         if (pipe.canBeDestroyed() || pipe.destroyByPlayer()) {
             pipe.onBlockRemoval();
@@ -699,7 +757,7 @@ public class LogisticsBlockGenericPipe extends BlockContainer {
                 for (ItemStack stack : pipe.dropContents()) {
                     dropBlockAsItem(world, i, j, k, stack);
                 }
-                dropBlockAsItem(world, i, j, k, new ItemStack(pipe.item, 1, damageDropped(l)));
+                dropBlockAsItem(world, i, j, k, makePipeDrop(pipe, damageDropped(l)));
             } else if (pipe.item != null) {
                 LogisticsBlockGenericPipe.cacheTileToPreventRemoval(pipe);
             }
@@ -808,11 +866,39 @@ public class LogisticsBlockGenericPipe extends BlockContainer {
                 return false;
             } else if (currentItem.getItem() instanceof ItemLogisticsPipe) {
                 return false;
-            } else if (SimpleServiceLocator.toolWrenchHandler.isWrench(currentItem.getItem())) {
-                // Only check the instance at this point. Call the IToolWrench
-                // interface callbacks for the individual pipe/logic calls
-                return pipe.blockActivated(player);
-            }
+            } else if (pipe instanceof CoreRoutedPipe routed && routed.hasWorkingSide()
+                    && PipeSideGrid.isScrewdriver(player)) {
+                        // a screwdriver makes the side the 3x3 grid of the clicked face stands for the working side
+                        if (!world.isRemote && maySetUp(player, routed)) {
+                            ForgeDirection target = PipeSideGrid.sideFor(side, xOffset, yOffset, zOffset);
+                            boolean set = routed.setWorkingSide(target);
+                            player.addChatComponentMessage(
+                                    new ChatComponentTranslation(
+                                            set ? "lp.chat.side.working" : "lp.chat.side.nothing",
+                                            target.name().toLowerCase(Locale.ENGLISH)));
+                        }
+                        return true;
+                    } else
+                if (pipe instanceof CoreRoutedPipe routed && PipeSideGrid.isSideMode(player)) {
+                    // shift + wrench connects or disconnects the side the 3x3 grid of the clicked face stands for
+                    if (!world.isRemote && SimpleServiceLocator.toolWrenchHandler.canWrench(player, x, y, z)
+                            && maySetUp(player, routed)) {
+                        ForgeDirection target = PipeSideGrid.sideFor(side, xOffset, yOffset, zOffset);
+                        if (target != ForgeDirection.UNKNOWN) {
+                            boolean disconnected = routed.toggleSideDisconnected(target);
+                            player.addChatComponentMessage(
+                                    new ChatComponentTranslation(
+                                            disconnected ? "lp.chat.side.disconnected" : "lp.chat.side.connected",
+                                            target.name().toLowerCase(Locale.ENGLISH)));
+                            SimpleServiceLocator.toolWrenchHandler.wrenchUsed(player, x, y, z);
+                        }
+                    }
+                    return true;
+                } else if (SimpleServiceLocator.toolWrenchHandler.isWrench(currentItem.getItem())) {
+                    // Only check the instance at this point. Call the IToolWrench
+                    // interface callbacks for the individual pipe/logic calls
+                    return pipe.blockActivated(player);
+                }
             if (pipe.canHoldBCParts()) {
                 IBCClickResult result = SimpleServiceLocator.buildCraftProxy
                         .handleBCClickOnPipe(world, x, y, z, player, side, xOffset, yOffset, zOffset, pipe);
@@ -826,6 +912,22 @@ public class LogisticsBlockGenericPipe extends BlockContainer {
             return pipe.blockActivated(player);
         }
 
+        return false;
+    }
+
+    /**
+     * The security station check {@link CoreRoutedPipe#blockActivated} does before the wrench opens the settings, for
+     * the screwdriver and the shift + wrench side grid. Runs on the server; tells the player when denied.
+     *
+     * @return true if the player may set up the pipe
+     */
+    private static boolean maySetUp(EntityPlayer player, CoreRoutedPipe pipe) {
+        LogisticsSecurityTileEntity station = SimpleServiceLocator.securityStationManager
+                .getStation(pipe.getOriginalUpgradeManager().getSecurityID());
+        if (station == null || station.getSecuritySettingsForPlayer(player, true).openGui) {
+            return true;
+        }
+        player.addChatComponentMessage(new ChatComponentTranslation("lp.chat.permissiondenied"));
         return false;
     }
 

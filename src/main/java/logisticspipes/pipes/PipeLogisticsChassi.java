@@ -6,6 +6,7 @@ package logisticspipes.pipes;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -21,32 +22,39 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.FluidStack;
 
 import cpw.mods.fml.client.FMLClientHandler;
 import logisticspipes.LPConstants;
 import logisticspipes.LogisticsPipes;
+import logisticspipes.api.IMUICompatiblePipeV2;
 import logisticspipes.config.Configs;
 import logisticspipes.gui.GuiChassiPipe;
 import logisticspipes.gui.hud.HudChassisPipe;
+import logisticspipes.gui.modularUI.ChassisGui;
+import logisticspipes.gui.modularUI.LogisticsModularUI;
 import logisticspipes.interfaces.IBufferItems;
+import logisticspipes.interfaces.IFluidContainerReceiver;
+import logisticspipes.interfaces.IFluidModuleHost;
 import logisticspipes.interfaces.IHeadUpDisplayRenderer;
 import logisticspipes.interfaces.IHeadUpDisplayRendererProvider;
-import logisticspipes.interfaces.IInventoryUtil;
-import logisticspipes.interfaces.ILegacyActiveModule;
 import logisticspipes.interfaces.ISendQueueContentRecieiver;
 import logisticspipes.interfaces.ISendRoutedItem;
 import logisticspipes.interfaces.ISlotUpgradeManager;
 import logisticspipes.interfaces.routing.IAdditionalTargetInformation;
 import logisticspipes.interfaces.routing.ICraftItems;
 import logisticspipes.interfaces.routing.IFilter;
+import logisticspipes.interfaces.routing.IFluidSink;
+import logisticspipes.interfaces.routing.IProvideFluids;
 import logisticspipes.interfaces.routing.IProvideItems;
+import logisticspipes.interfaces.routing.IRequestFluid;
 import logisticspipes.interfaces.routing.IRequestItems;
-import logisticspipes.interfaces.routing.IRequireReliableTransport;
 import logisticspipes.items.ItemModule;
 import logisticspipes.logisticspipes.ChassiTransportLayer;
-import logisticspipes.logisticspipes.ItemModuleInformationManager;
 import logisticspipes.logisticspipes.TransportLayer;
 import logisticspipes.modules.ChassiModule;
+import logisticspipes.modules.ModuleFluidProvider;
+import logisticspipes.modules.ModuleProvider;
 import logisticspipes.modules.abstractmodules.LogisticsModule;
 import logisticspipes.modules.abstractmodules.LogisticsModule.ModulePositionType;
 import logisticspipes.network.PacketHandler;
@@ -56,43 +64,48 @@ import logisticspipes.network.packets.pipe.ChassiOrientationPacket;
 import logisticspipes.network.packets.pipe.ChassiePipeModuleContent;
 import logisticspipes.network.packets.pipe.RequestChassiOrientationPacket;
 import logisticspipes.network.packets.pipe.SendQueueContent;
-import logisticspipes.pipefxhandlers.Particles;
 import logisticspipes.pipes.basic.CoreRoutedPipe;
+import logisticspipes.pipes.modulehost.FluidTarget;
+import logisticspipes.pipes.modulehost.IHostResourceManager;
+import logisticspipes.pipes.modulehost.IModuleHostPipe;
+import logisticspipes.pipes.modulehost.ModuleHost;
 import logisticspipes.pipes.upgrades.ModuleUpgradeManager;
 import logisticspipes.proxy.MainProxy;
-import logisticspipes.proxy.SimpleServiceLocator;
 import logisticspipes.proxy.computers.interfaces.CCCommand;
 import logisticspipes.proxy.computers.interfaces.CCType;
 import logisticspipes.request.ICraftingTemplate;
 import logisticspipes.request.IPromise;
 import logisticspipes.request.RequestTree;
 import logisticspipes.request.RequestTreeNode;
-import logisticspipes.request.resources.DictResource;
+import logisticspipes.request.resources.FluidResource;
 import logisticspipes.request.resources.IResource;
+import logisticspipes.routing.FluidLogisticsPromise;
 import logisticspipes.routing.LogisticsPromise;
+import logisticspipes.routing.astar.CategoryInterests;
+import logisticspipes.routing.order.IOrderInfoProvider;
 import logisticspipes.routing.order.IOrderInfoProvider.ResourceType;
-import logisticspipes.routing.order.LogisticsItemOrder;
 import logisticspipes.routing.order.LogisticsOrder;
 import logisticspipes.security.SecuritySettings;
 import logisticspipes.textures.Textures;
 import logisticspipes.textures.Textures.TextureType;
 import logisticspipes.ticks.HudUpdateTick;
+import logisticspipes.transport.LPTravelingItem.LPTravelingItemServer;
+import logisticspipes.utils.FluidIdentifier;
+import logisticspipes.utils.IHavePriority;
 import logisticspipes.utils.ISimpleInventoryEventHandler;
 import logisticspipes.utils.PlayerCollectionList;
+import logisticspipes.utils.SinkReply.FixedPriority;
 import logisticspipes.utils.item.ItemIdentifier;
-import logisticspipes.utils.item.ItemIdentifierInventory;
 import logisticspipes.utils.item.ItemIdentifierStack;
 import logisticspipes.utils.tuples.LPPosition;
-import lombok.Getter;
 
 @CCType(name = "LogisticsChassiePipe")
 public abstract class PipeLogisticsChassi extends CoreRoutedPipe
         implements ICraftItems, IBufferItems, ISimpleInventoryEventHandler, ISendRoutedItem, IProvideItems,
-        IHeadUpDisplayRendererProvider, ISendQueueContentRecieiver {
+        IHeadUpDisplayRendererProvider, ISendQueueContentRecieiver, IMUICompatiblePipeV2, IFluidModuleHost, IFluidSink,
+        IProvideFluids, IFluidContainerReceiver, IModuleHostPipe, IHavePriority {
 
     private final ChassiModule _module;
-    private final ItemIdentifierInventory _moduleInventory;
-    private final ModuleUpgradeManager[] _upgradeManagers;
     private boolean switchOrientationOnTick = true;
     private boolean init = false;
 
@@ -105,14 +118,11 @@ public abstract class PipeLogisticsChassi extends CoreRoutedPipe
 
     public PipeLogisticsChassi(Item item) {
         super(item);
-        _moduleInventory = new ItemIdentifierInventory(getChassiSize(), "Chassi pipe", 1);
-        _moduleInventory.addListener(this);
-        _upgradeManagers = new ModuleUpgradeManager[getChassiSize()];
-        for (int i = 0; i < getChassiSize(); i++) {
-            _upgradeManagers[i] = new ModuleUpgradeManager(this, upgradeManager);
-        }
-        _module = new ChassiModule(getChassiSize(), this);
-        hud = new HudChassisPipe(this, _module, _moduleInventory);
+        // the common host of CoreRoutedPipe: it saves, ticks and drops the modules for the chassis too
+        moduleHost = ModuleHost.forChassis(this, getChassiSize());
+        moduleHost.getModuleInventory().addListener(this);
+        _module = new ChassiModule(this, moduleHost);
+        hud = new HudChassisPipe(this, _module, moduleHost.getModuleInventory());
         pointedDirection = ForgeDirection.UNKNOWN;
     }
 
@@ -143,6 +153,33 @@ public abstract class PipeLogisticsChassi extends CoreRoutedPipe
         if (!found) {
             pointedDirection = ForgeDirection.UNKNOWN;
         }
+        orientationChanged(oldOrientation);
+    }
+
+    // the working side is the side the chassis points at
+
+    @Override
+    public boolean hasWorkingSide() {
+        return true;
+    }
+
+    @Override
+    public ForgeDirection getWorkingSide() {
+        return pointedDirection == null ? ForgeDirection.UNKNOWN : pointedDirection;
+    }
+
+    @Override
+    public boolean setWorkingSide(ForgeDirection side) {
+        if (side == null || side == ForgeDirection.UNKNOWN || !isValidOrientation(side)) {
+            return false;
+        }
+        ForgeDirection oldOrientation = pointedDirection;
+        pointedDirection = side;
+        orientationChanged(oldOrientation);
+        return true;
+    }
+
+    private void orientationChanged(ForgeDirection oldOrientation) {
         if (pointedDirection != oldOrientation) {
             clearCache();
             MainProxy.sendPacketToAllWatchingChunk(
@@ -161,7 +198,7 @@ public abstract class PipeLogisticsChassi extends CoreRoutedPipe
         }
     }
 
-    private boolean isValidOrientation(ForgeDirection connection) {
+    protected boolean isValidOrientation(ForgeDirection connection) {
         if (connection == ForgeDirection.UNKNOWN) {
             return false;
         }
@@ -175,18 +212,37 @@ public abstract class PipeLogisticsChassi extends CoreRoutedPipe
         if (tile == null) {
             return false;
         }
-        if (SimpleServiceLocator.pipeInformationManager.isItemPipe(tile)) {
-            return false;
+        for (IHostResourceManager manager : moduleHost.getManagers()) {
+            if (manager.isValidTarget(tile, connection)) {
+                return true;
+            }
         }
-        return MainProxy.checkPipesConnections(container, tile, connection);
+        return false;
+    }
+
+    @Override
+    public boolean hasFluidPipeLook() {
+        return moduleHost.getFluidManager().hasModules();
+    }
+
+    @Override
+    public boolean logisitcsIsPipeConnected(TileEntity tile, ForgeDirection dir) {
+        return moduleHost.getFluidManager().isValidTarget(tile, dir);
     }
 
     public IInventory getModuleInventory() {
-        return _moduleInventory;
+        return moduleHost.getModuleInventory();
+    }
+
+    /**
+     * @return true if that module item can be installed in this kind of chassis
+     */
+    public boolean isModuleAllowed(ItemStack stack) {
+        return stack != null && stack.getItem() instanceof ItemModule;
     }
 
     public ModuleUpgradeManager getModuleUpgradeManager(int slot) {
-        return _upgradeManagers[slot];
+        return moduleHost.getUpgradeManager(slot);
     }
 
     @Override
@@ -232,144 +288,54 @@ public abstract class PipeLogisticsChassi extends CoreRoutedPipe
     public void readFromNBT(NBTTagCompound nbttagcompound) {
         try {
             super.readFromNBT(nbttagcompound);
-            _moduleInventory.readFromNBT(nbttagcompound, "chassi");
-            InventoryChanged(_moduleInventory);
-            _module.readFromNBT(nbttagcompound);
             pointedDirection = ForgeDirection.values()[nbttagcompound.getInteger("Orientation") % 7];
             if (nbttagcompound.getInteger("Orientation") == 0) {
                 convertFromMeta = true;
             }
             switchOrientationOnTick = (pointedDirection == ForgeDirection.UNKNOWN);
-            for (int i = 0; i < getChassiSize(); i++) {
-                _upgradeManagers[i].readFromNBT(nbttagcompound, Integer.toString(i));
-            }
         } catch (Exception e) {
-            e.printStackTrace();
+            LogisticsPipes.log.error("Failed to read a chassis pipe, its modules or settings may be lost", e);
         }
     }
 
     @Override
     public void writeToNBT(NBTTagCompound nbttagcompound) {
         super.writeToNBT(nbttagcompound);
-        _moduleInventory.writeToNBT(nbttagcompound, "chassi");
-        _module.writeToNBT(nbttagcompound);
         if (pointedDirection == null) {
             pointedDirection = ForgeDirection.UNKNOWN;
         }
         nbttagcompound.setInteger("Orientation", pointedDirection.ordinal());
-        for (int i = 0; i < getChassiSize(); i++) {
-            _upgradeManagers[i].writeToNBT(nbttagcompound, Integer.toString(i));
-        }
     }
 
     @Override
     public void onAllowedRemoval() {
-        _moduleInventory.removeListener(this);
-        if (MainProxy.isServer(getWorld())) {
-            for (int i = 0; i < getChassiSize(); i++) {
-                LogisticsModule x = _module.getSubModule(i);
-                if (x instanceof ILegacyActiveModule) {
-                    ILegacyActiveModule y = (ILegacyActiveModule) x;
-                    y.onBlockRemoval();
-                }
-            }
-            for (int i = 0; i < _moduleInventory.getSizeInventory(); i++) {
-                ItemIdentifierStack ms = _moduleInventory.getIDStackInSlot(i);
-                if (ms != null) {
-                    ItemStack s = ms.makeNormalStack();
-                    ItemModuleInformationManager.saveInfotmation(s, getLogisticsModule().getSubModule(i));
-                    _moduleInventory.setInventorySlotContents(i, s);
-                }
-            }
-            _moduleInventory.dropContents(getWorld(), getX(), getY(), getZ());
-        }
+        moduleHost.getModuleInventory().removeListener(this);
+        super.onAllowedRemoval();
     }
 
     @Override
     public void itemArrived(ItemIdentifierStack item, IAdditionalTargetInformation info) {
-        if (MainProxy.isServer(getWorld())) {
-            if (info instanceof ChassiTargetInformation) {
-                ChassiTargetInformation target = (ChassiTargetInformation) info;
-                LogisticsModule module = _module.getSubModule(target.moduleSlot);
-                if (module instanceof IRequireReliableTransport) {
-                    ((IRequireReliableTransport) module).itemArrived(item, info);
-                }
-            } else {
-                if (LPConstants.DEBUG && info != null) {
-                    System.out.println(item);
-                    new RuntimeException("[ItemArrived] Information weren't ment for a chassi pipe").printStackTrace();
-                }
-            }
-        }
+        moduleHost.itemArrived(item, info);
     }
 
     @Override
     public void itemLost(ItemIdentifierStack item, IAdditionalTargetInformation info) {
-        if (MainProxy.isServer(getWorld())) {
-            if (info instanceof ChassiTargetInformation) {
-                ChassiTargetInformation target = (ChassiTargetInformation) info;
-                LogisticsModule module = _module.getSubModule(target.moduleSlot);
-                if (module instanceof IRequireReliableTransport) {
-                    ((IRequireReliableTransport) module).itemLost(item, info);
-                }
-            } else {
-                if (LPConstants.DEBUG) {
-                    System.out.println(item);
-                    new RuntimeException("[ItemLost] Information weren't ment for a chassi pipe").printStackTrace();
-                }
-            }
-        }
+        moduleHost.itemLost(item, info);
     }
 
     @Override
     public int addToBuffer(ItemIdentifierStack item, IAdditionalTargetInformation info) {
-        if (MainProxy.isServer(getWorld())) {
-            if (info instanceof ChassiTargetInformation) {
-                ChassiTargetInformation target = (ChassiTargetInformation) info;
-                LogisticsModule module = _module.getSubModule(target.moduleSlot);
-                if (module instanceof IBufferItems) {
-                    return ((IBufferItems) module).addToBuffer(item, info);
-                }
-            } else {
-                if (LPConstants.DEBUG) {
-                    System.out.println(item);
-                    new RuntimeException("[AddToBuffer] Information weren't ment for a chassi pipe").printStackTrace();
-                }
-            }
-        }
-        return item.getStackSize();
+        return moduleHost.addToBuffer(item, info);
     }
 
     @Override
     public void InventoryChanged(IInventory inventory) {
-        boolean reInitGui = false;
-        for (int i = 0; i < inventory.getSizeInventory(); i++) {
-            ItemStack stack = inventory.getStackInSlot(i);
-            if (stack == null) {
-                if (_module.hasModule(i)) {
-                    _module.removeModule(i);
-                    reInitGui = true;
-                }
-                continue;
-            }
+        moduleHost.onModuleInventoryChanged();
+    }
 
-            if (stack.getItem() instanceof ItemModule) {
-                LogisticsModule current = _module.getModule(i);
-                LogisticsModule next = ((ItemModule) stack.getItem())
-                        .getModuleForItem(stack, _module.getModule(i), this, this);
-                next.registerPosition(ModulePositionType.SLOT, i);
-                next.registerCCEventQueuer(this);
-                if (current != next) {
-                    _module.installModule(i, next);
-                    if (!MainProxy.isClient()) {
-                        ItemModuleInformationManager.readInformation(stack, next);
-                    }
-                    ItemModuleInformationManager.removeInformation(stack);
-                }
-                inventory.setInventorySlotContents(i, stack);
-            }
-        }
-        if (reInitGui) {
+    @Override
+    public void onHostModulesChanged(boolean moduleRemoved) {
+        if (moduleRemoved) {
             if (MainProxy.isClient(getWorld())) {
                 if (FMLClientHandler.instance().getClient().currentScreen instanceof GuiChassiPipe) {
                     FMLClientHandler.instance().getClient().currentScreen.initGui();
@@ -380,7 +346,7 @@ public abstract class PipeLogisticsChassi extends CoreRoutedPipe
             if (!localModeWatchers.isEmpty()) {
                 MainProxy.sendToPlayerList(
                         PacketHandler.getPacket(ChassiePipeModuleContent.class)
-                                .setIdentList(ItemIdentifierStack.getListFromInventory(_moduleInventory))
+                                .setIdentList(ItemIdentifierStack.getListFromInventory(moduleHost.getModuleInventory()))
                                 .setPosX(getX()).setPosY(getY()).setPosZ(getZ()),
                         localModeWatchers);
             }
@@ -426,11 +392,12 @@ public abstract class PipeLogisticsChassi extends CoreRoutedPipe
     }
 
     private boolean tryInsertingModule(EntityPlayer entityplayer) {
-        for (int i = 0; i < _moduleInventory.getSizeInventory(); i++) {
-            ItemStack item = _moduleInventory.getStackInSlot(i);
+        IInventory moduleInventory = moduleHost.getModuleInventory();
+        for (int i = 0; i < moduleInventory.getSizeInventory(); i++) {
+            ItemStack item = moduleInventory.getStackInSlot(i);
             if (item == null) {
-                _moduleInventory.setInventorySlotContents(i, entityplayer.getCurrentEquippedItem().splitStack(1));
-                InventoryChanged(_moduleInventory);
+                moduleInventory.setInventorySlotContents(i, entityplayer.getCurrentEquippedItem().splitStack(1));
+                InventoryChanged(moduleInventory);
                 return true;
             }
         }
@@ -443,21 +410,9 @@ public abstract class PipeLogisticsChassi extends CoreRoutedPipe
             return false;
         }
 
-        if (SimpleServiceLocator.toolWrenchHandler.isWrenchEquipped(entityplayer) && entityplayer.isSneaking()
-                && SimpleServiceLocator.toolWrenchHandler.canWrench(entityplayer, getX(), getY(), getZ())) {
-            if (MainProxy.isServer(getWorld())) {
-                if (settings == null || settings.openGui) {
-                    ((PipeLogisticsChassi) container.pipe).nextOrientation();
-                } else {
-                    entityplayer.addChatComponentMessage(new ChatComponentTranslation("lp.chat.permissiondenied"));
-                }
-            }
-            SimpleServiceLocator.toolWrenchHandler.wrenchUsed(entityplayer, getX(), getY(), getZ());
-            return true;
-        }
-
         if (!entityplayer.isSneaking() && entityplayer.getCurrentEquippedItem().getItem() == LogisticsPipes.ModuleItem
-                && entityplayer.getCurrentEquippedItem().getItemDamage() != ItemModule.BLANK) {
+                && entityplayer.getCurrentEquippedItem().getItemDamage() != ItemModule.BLANK
+                && isModuleAllowed(entityplayer.getCurrentEquippedItem())) {
             if (MainProxy.isServer(getWorld())) {
                 if (settings == null || settings.openGui) {
                     return tryInsertingModule(entityplayer);
@@ -474,55 +429,22 @@ public abstract class PipeLogisticsChassi extends CoreRoutedPipe
     /*** IProvideItems ***/
     @Override
     public void canProvide(RequestTreeNode tree, RequestTree root, List<IFilter> filters) {
-        if (!isEnabled()) {
-            return;
-        }
-        for (IFilter filter : filters) {
-            if (filter.isBlocked() == filter.isFilteredItem(tree.getRequestType()) || filter.blockProvider()) {
-                return;
-            }
-        }
-        for (int i = 0; i < getChassiSize(); i++) {
-            LogisticsModule x = _module.getSubModule(i);
-            if (x instanceof ILegacyActiveModule) {
-                ILegacyActiveModule y = (ILegacyActiveModule) x;
-                y.canProvide(tree, root, filters);
-            }
+        if (tree.getRequestType() instanceof FluidResource) {
+            moduleHost.getFluidManager().canProvide(tree, root, filters);
+        } else {
+            moduleHost.getItemManager().canProvide(tree, root, filters);
         }
     }
 
     @Override
     public LogisticsOrder fullFill(LogisticsPromise promise, IRequestItems destination,
             IAdditionalTargetInformation info) {
-        if (!isEnabled()) {
-            return null;
-        }
-        for (int i = 0; i < getChassiSize(); i++) {
-            LogisticsModule x = _module.getSubModule(i);
-            if (x instanceof ILegacyActiveModule) {
-                ILegacyActiveModule y = (ILegacyActiveModule) x;
-                LogisticsOrder result = y.fullFill(promise, destination, info);
-                if (result != null) {
-                    spawnParticle(Particles.WhiteParticle, 2);
-                    return result;
-                }
-            }
-        }
-        return null;
+        return moduleHost.getItemManager().fullFill(promise, destination, info);
     }
 
     @Override
     public void getAllItems(Map<ItemIdentifier, Integer> list, List<IFilter> filter) {
-        if (!isEnabled()) {
-            return;
-        }
-        for (int i = 0; i < getChassiSize(); i++) {
-            LogisticsModule x = _module.getSubModule(i);
-            if (x instanceof ILegacyActiveModule) {
-                ILegacyActiveModule y = (ILegacyActiveModule) x;
-                y.getAllItems(list, filter);
-            }
-        }
+        moduleHost.getItemManager().getAllItems(list, filter);
     }
 
     @Override
@@ -554,11 +476,13 @@ public abstract class PipeLogisticsChassi extends CoreRoutedPipe
     public void playerStartWatching(EntityPlayer player, int mode) {
         if (mode == 1) {
             localModeWatchers.add(player);
-            MainProxy.sendPacketToPlayer(
-                    PacketHandler.getPacket(ChassiePipeModuleContent.class)
-                            .setIdentList(ItemIdentifierStack.getListFromInventory(_moduleInventory)).setPosX(getX())
-                            .setPosY(getY()).setPosZ(getZ()),
-                    player);
+            MainProxy
+                    .sendPacketToPlayer(
+                            PacketHandler.getPacket(ChassiePipeModuleContent.class)
+                                    .setIdentList(
+                                            ItemIdentifierStack.getListFromInventory(moduleHost.getModuleInventory()))
+                                    .setPosX(getX()).setPosY(getY()).setPosZ(getZ()),
+                            player);
             MainProxy.sendPacketToPlayer(
                     PacketHandler.getPacket(SendQueueContent.class)
                             .setIdentList(ItemIdentifierStack.getListSendQueue(_sendQueue)).setPosX(getX())
@@ -576,11 +500,7 @@ public abstract class PipeLogisticsChassi extends CoreRoutedPipe
     }
 
     public void handleModuleItemIdentifierList(Collection<ItemIdentifierStack> _allItems) {
-        _moduleInventory.handleItemIdentifierList(_allItems);
-    }
-
-    public void handleContentItemIdentifierList(Collection<ItemIdentifierStack> _allItems) {
-        _moduleInventory.handleItemIdentifierList(_allItems);
+        moduleHost.getModuleInventory().handleItemIdentifierList(_allItems);
     }
 
     @Override
@@ -613,83 +533,27 @@ public abstract class PipeLogisticsChassi extends CoreRoutedPipe
     }
 
     @Override
-    public void setTile(TileEntity tile) {
-        super.setTile(tile);
-        for (int i = 0; i < _moduleInventory.getSizeInventory(); i++) {
-            LogisticsModule current = _module.getModule(i);
-            if (current != null) {
-                current.registerPosition(ModulePositionType.SLOT, i);
-            }
-        }
+    public LogisticsModularUI getPipeGui() {
+        return new ChassisGui(this);
     }
 
-    @Override
-    public int getSourceID() {
-        return getRouterId();
-    }
+    /*** interests: a module only counts while the chassis points at something its manager works on ***/
 
     @Override
     public Set<ItemIdentifier> getSpecificInterests() {
-        Set<ItemIdentifier> l1 = new TreeSet<>();
-        // if we don't have a pointed inventory we can't be interested in anything
-        if (getRealInventory() == null) {
-            return l1;
-        }
-        for (int moduleIndex = 0; moduleIndex < getChassiSize(); moduleIndex++) {
-            LogisticsModule module = _module.getSubModule(moduleIndex);
-            if (module != null && module.interestedInAttachedInventory()) {
-                IInventoryUtil inv = getSneakyInventory(false, module.getSlot(), module.getPositionInt());
-                if (inv == null) {
-                    continue;
-                }
-                Set<ItemIdentifier> items = inv.getItems();
-                l1.addAll(items);
-
-                // also add tag-less variants ... we should probably add a module.interestedIgnoringNBT at some point
-                for (ItemIdentifier id : items) {
-                    l1.add(id.getIgnoringNBT());
-                }
-
-                boolean modulesInterestedInUndamged = false;
-                for (int i = 0; i < getChassiSize(); i++) {
-                    if (_module.getSubModule(moduleIndex).interestedInUndamagedID()) {
-                        modulesInterestedInUndamged = true;
-                        break;
-                    }
-                }
-                if (modulesInterestedInUndamged) {
-                    for (ItemIdentifier id : items) {
-                        l1.add(id.getUndamaged());
-                    }
-                }
-                break; // no need to check other modules for interest in the inventory, when we know that 1 already is.
-            }
-        }
-        for (int i = 0; i < getChassiSize(); i++) {
-            LogisticsModule module = _module.getSubModule(i);
-            if (module != null) {
-                Collection<ItemIdentifier> current = module.getSpecificInterests();
-                if (current != null) {
-                    l1.addAll(current);
-                }
-            }
-        }
-        return l1;
+        Set<ItemIdentifier> interests = new TreeSet<>();
+        moduleHost.addSpecificInterests(interests);
+        return interests;
     }
 
     @Override
     public boolean hasGenericInterests() {
-        if (getRealInventory() == null) {
-            return false;
-        }
-        for (int i = 0; i < getChassiSize(); i++) {
-            LogisticsModule x = _module.getSubModule(i);
+        return moduleHost.hasGenericInterests();
+    }
 
-            if (x != null && x.hasGenericInterests()) {
-                return true;
-            }
-        }
-        return false;
+    @Override
+    public CategoryInterests getCategoryInterests() {
+        return moduleHost.getCategoryInterests();
     }
 
     @CCCommand(description = "Returns the LogisticsModule for the given slot number starting by 1")
@@ -704,78 +568,104 @@ public abstract class PipeLogisticsChassi extends CoreRoutedPipe
 
     public abstract ResourceLocation getChassiGUITexture();
 
+    /*** arriving items ***/
+
     /**
-     * ICraftItems
+     * @return the manager an item sent to this chassis is for
      */
-    public final LinkedList<LogisticsOrder> _extras = new LinkedList<>();
+    public IHostResourceManager getManagerFor(ItemIdentifierStack stack, IAdditionalTargetInformation info) {
+        return moduleHost.getManagerFor(stack, info);
+    }
+
+    @Override
+    public boolean endReached(LPTravelingItemServer arrivingItem, TileEntity tile) {
+        return moduleHost.takeArrival(arrivingItem);
+    }
+
+    /*** IFluidModuleHost ***/
+
+    @Override
+    public List<FluidTarget> getFluidTargets(int moduleSlot) {
+        return moduleHost.getFluidManager().getTargets(moduleSlot);
+    }
+
+    /*** IModuleHostPipe ***/
+
+    @Override
+    public List<ForgeDirection> getTargetDirections() {
+        if (pointedDirection == null || pointedDirection == ForgeDirection.UNKNOWN) {
+            return Collections.emptyList();
+        }
+        return Collections.singletonList(pointedDirection);
+    }
+
+    @Override
+    public int getReservedFluid(FluidIdentifier fluid) {
+        return moduleHost.getFluidManager().getReservedFluid(fluid);
+    }
+
+    /*** IFluidSink ***/
+
+    @Override
+    public int sinkAmount(FluidStack stack) {
+        return moduleHost.getFluidManager().sinkAmount(stack);
+    }
+
+    @Override
+    public FixedPriority getFluidSinkPriority(FluidStack stack) {
+        return moduleHost.getFluidManager().getFluidSinkPriority(stack);
+    }
+
+    @Override
+    public int getFluidSinkCustomPriority(FluidStack stack) {
+        return moduleHost.getFluidManager().getFluidSinkCustomPriority(stack);
+    }
+
+    /*** IProvideFluids ***/
+
+    @Override
+    public Map<FluidIdentifier, Integer> getAvailableFluids() {
+        return moduleHost.getFluidManager().getAvailableFluids();
+    }
+
+    @Override
+    public IOrderInfoProvider fullFill(FluidLogisticsPromise promise, IRequestFluid destination, ResourceType type,
+            IAdditionalTargetInformation info) {
+        return moduleHost.getFluidManager().fullFill(promise, destination, type, info);
+    }
+
+    /*** ICraftItems ***/
 
     @Override
     public void registerExtras(IPromise promise) {
-        if (!(promise instanceof LogisticsPromise)) {
-            throw new UnsupportedOperationException("Extra has to be an item for a chassis pipe");
-        }
-        ItemIdentifierStack stack = new ItemIdentifierStack(
-                ((LogisticsPromise) promise).item,
-                ((LogisticsPromise) promise).numberOfItems);
-        _extras.add(new LogisticsItemOrder(new DictResource(stack, null), null, ResourceType.EXTRA, null));
+        moduleHost.getItemManager().registerExtras(promise);
     }
 
     @Override
     public ICraftingTemplate addCrafting(IResource toCraft) {
-        for (int i = 0; i < getChassiSize(); i++) {
-            LogisticsModule x = _module.getSubModule(i);
-
-            if (x instanceof ICraftItems) {
-                if (((ICraftItems) x).canCraft(toCraft)) {
-                    return ((ICraftItems) x).addCrafting(toCraft);
-                }
-            }
-        }
-        return null;
-
-        // trixy code goes here to ensure the right crafter answers the right request
+        return moduleHost.getItemManager().addCrafting(toCraft);
     }
 
     @Override
     public List<ItemIdentifierStack> getConfiguredCraftResults() {
-        List<ItemIdentifierStack> craftables = null;
-        for (int i = 0; i < getChassiSize(); i++) {
-            LogisticsModule x = _module.getSubModule(i);
-
-            if (x instanceof ICraftItems) {
-                if (craftables == null) {
-                    craftables = new LinkedList<>();
-                }
-                craftables.addAll(((ICraftItems) x).getConfiguredCraftResults());
-            }
-        }
-        return craftables;
+        return moduleHost.getItemManager().getConfiguredCraftResults();
     }
 
     @Override
     public boolean canCraft(IResource toCraft) {
-        for (int i = 0; i < getChassiSize(); i++) {
-            LogisticsModule x = _module.getSubModule(i);
-
-            if (x instanceof ICraftItems) {
-                if (((ICraftItems) x).canCraft(toCraft)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return moduleHost.getItemManager().canCraft(toCraft);
     }
 
     @Override
     public ISlotUpgradeManager getUpgradeManager(ModulePositionType slot, int positionInt) {
-        if (slot != ModulePositionType.SLOT || positionInt >= _upgradeManagers.length) {
+        if (slot != ModulePositionType.SLOT || positionInt >= moduleHost.getSlotCount()) {
             if (LPConstants.DEBUG) {
                 new UnsupportedOperationException(
                         "Position info arn't for a chassi pipe. (" + slot + "/" + positionInt + ")").printStackTrace();
             }
             return super.getUpgradeManager(slot, positionInt);
         }
-        return _upgradeManagers[positionInt];
+        return moduleHost.getUpgradeManager(positionInt);
     }
 
     @Override
@@ -786,13 +676,18 @@ public abstract class PipeLogisticsChassi extends CoreRoutedPipe
         return 0;
     }
 
-    public static class ChassiTargetInformation implements IAdditionalTargetInformation {
-
-        @Getter
-        private final int moduleSlot;
-
-        public ChassiTargetInformation(int slot) {
-            moduleSlot = slot;
+    /**
+     * The highest priority of the chassis's providers (item and fluid): which provider a request asks first.
+     */
+    @Override
+    public int getPriority() {
+        int priority = Integer.MIN_VALUE;
+        for (int i = 0; i < getChassiSize(); i++) {
+            LogisticsModule module = getModules().getSubModule(i);
+            if (module instanceof ModuleProvider || module instanceof ModuleFluidProvider) {
+                priority = Math.max(priority, module.getPriority());
+            }
         }
+        return priority == Integer.MIN_VALUE ? 0 : priority;
     }
 }

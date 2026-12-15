@@ -1,33 +1,92 @@
 package logisticspipes.pipes;
 
-import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidStack;
-import net.minecraftforge.fluids.FluidTank;
-import net.minecraftforge.fluids.IFluidHandler;
 
-import logisticspipes.LogisticsPipes;
+import logisticspipes.api.IMUICompatiblePipeV2;
+import logisticspipes.gui.modularUI.LogisticsModularUI;
+import logisticspipes.gui.modularUI.PipeGuiFactory;
+import logisticspipes.interfaces.IFluidSinkSettings;
 import logisticspipes.interfaces.routing.IFluidSink;
-import logisticspipes.network.GuiIDs;
+import logisticspipes.items.ItemModule;
+import logisticspipes.modules.ModuleFluidSink;
 import logisticspipes.pipes.basic.fluid.FluidRoutedPipe;
 import logisticspipes.textures.Textures;
 import logisticspipes.textures.Textures.TextureType;
-import logisticspipes.transport.PipeFluidTransportLogistics;
+import logisticspipes.utils.FluidFilter;
 import logisticspipes.utils.FluidIdentifier;
-import logisticspipes.utils.PlayerCollectionList;
-import logisticspipes.utils.item.ItemIdentifierInventory;
-import logisticspipes.utils.tuples.Pair;
+import logisticspipes.utils.SinkReply.FixedPriority;
 
-public class PipeFluidBasic extends FluidRoutedPipe implements IFluidSink {
-
-    public ItemIdentifierInventory filterInv = new ItemIdentifierInventory(1, "Dummy", 1, true);
-    private final PlayerCollectionList guiOpenedBy = new PlayerCollectionList();
+/**
+ * Takes fluid from the network into the tanks on every side. Its built-in fluid sink module, the same one that goes
+ * into a chassis, keeps the filter and the default route; the module host takes the arriving fluid.
+ */
+public class PipeFluidBasic extends FluidRoutedPipe implements IFluidSink, IFluidSinkSettings, IMUICompatiblePipeV2 {
 
     public PipeFluidBasic(Item item) {
         super(item);
+        hostModule(ItemModule.FLUID_SINK);
+    }
+
+    private ModuleFluidSink sink() {
+        return (ModuleFluidSink) getLogisticsModule();
+    }
+
+    /*** IFluidSinkSettings, kept by the module ***/
+
+    @Override
+    public FluidFilter getFilter() {
+        return sink().getFilter();
+    }
+
+    @Override
+    public boolean isDefaultRoute() {
+        return sink().isDefaultRoute();
+    }
+
+    @Override
+    public void setDefaultRoute(boolean defaultRoute) {
+        sink().setDefaultRoute(defaultRoute);
+    }
+
+    @Override
+    public void importFromTank() {
+        sink().importFromTank();
+    }
+
+    /*** IFluidSink ***/
+
+    @Override
+    public int sinkAmount(FluidStack stack) {
+        // fluid an older version left waiting at the pipe has its place in the tanks already
+        long waiting = getPendingFluids().getAmount(FluidIdentifier.get(stack));
+        return (int) Math.max(0, moduleHost.getFluidManager().sinkAmount(stack) - waiting);
+    }
+
+    /**
+     * A fluid that is taken by filter is preferred over one that is only taken as default route.
+     */
+    @Override
+    public FixedPriority getFluidSinkPriority(FluidStack stack) {
+        return moduleHost.getFluidManager().getFluidSinkPriority(stack);
+    }
+
+    @Override
+    public int getFluidSinkCustomPriority(FluidStack stack) {
+        return moduleHost.getFluidManager().getFluidSinkCustomPriority(stack);
+    }
+
+    /**
+     * The module reads its filter and default route from the pipe's tag, where the pipe kept them before. Older
+     * versions kept the first, then only, filter slot in the tag of the pipe itself.
+     */
+    @Override
+    public void readFromNBT(NBTTagCompound nbttagcompound) {
+        super.readFromNBT(nbttagcompound);
+        if (!nbttagcompound.hasKey("filter0")) {
+            sink().getFilter().getTank(0).setFluid(FluidStack.loadFluidStackFromNBT(nbttagcompound));
+        }
     }
 
     @Override
@@ -41,87 +100,18 @@ public class PipeFluidBasic extends FluidRoutedPipe implements IFluidSink {
     }
 
     @Override
-    public void onWrenchClicked(EntityPlayer entityplayer) {
-        entityplayer.openGui(LogisticsPipes.instance, GuiIDs.GUI_Fluid_Basic_ID, getWorld(), getX(), getY(), getZ());
-    }
-
-    @Override
-    public int sinkAmount(FluidStack stack) {
-        if (!guiOpenedBy.isEmpty()) {
-            return 0; // Don't sink when the gui is open
-        }
-
-        FluidIdentifier ident = FluidIdentifier.get(stack);
-        if (filterInv.getStackInSlot(0) == null) {
-            return 0;
-        }
-        if (!ident.equals(FluidIdentifier.get(filterInv.getIDStackInSlot(0).getItem()))) {
-            return 0;
-        }
-
-        // using long for our internal calculations avoids an overflow when tanks report
-        // a capacity of Integer.MAX_VALUE (notably gt5 super tank when set to void fluids)
-        long onTheWay = (long) this.countOnRoute(ident);
-        long freeSpace = -onTheWay;
-        long internalCapacity = (long) ((PipeFluidTransportLogistics) transport).getSideCapacity();
-
-        for (Pair<TileEntity, ForgeDirection> pair : getAdjacentTanks(true)) {
-            if (!(pair.getValue1() instanceof IFluidHandler handler)) {
-                continue;
-            }
-
-            ForgeDirection dir = pair.getValue2().getOpposite();
-
-            // ensure we are actually able to fill this handler, and it's not some output tank or such
-            int simulatedFill = handler.fill(dir, stack, false);
-            if (simulatedFill <= 0) {
-                continue;
-            }
-
-            FluidTank tank = ((PipeFluidTransportLogistics) transport).sideTanks[pair.getValue2().ordinal()];
-            long internalFreeSpace = (long) ident.getFreeSpaceInsideTank(tank);
-            long externalFreeSpace = (long) ident.getFreeSpaceInsideTank(handler, dir);
-
-            // don't count this entity if we have enough in our internal buffer to fill it
-            if (internalCapacity - internalFreeSpace > externalFreeSpace) {
-                continue;
-            }
-
-            freeSpace += internalFreeSpace;
-            freeSpace += externalFreeSpace;
-        }
-
-        int clampedFreeSpace = (int) Math.min(freeSpace, (long) Integer.MAX_VALUE);
-        return Math.min(clampedFreeSpace, stack.amount);
-    }
-
-    @Override
-    public void writeToNBT(NBTTagCompound nbttagcompound) {
-        super.writeToNBT(nbttagcompound);
-        filterInv.writeToNBT(nbttagcompound);
-    }
-
-    @Override
-    public void readFromNBT(NBTTagCompound nbttagcompound) {
-        super.readFromNBT(nbttagcompound);
-        filterInv.readFromNBT(nbttagcompound);
-    }
-
-    @Override
     public boolean canInsertToTanks() {
         return true;
-    }
-
-    public void guiOpenedByPlayer(EntityPlayer player) {
-        guiOpenedBy.add(player);
-    }
-
-    public void guiClosedByPlayer(EntityPlayer player) {
-        guiOpenedBy.remove(player);
     }
 
     @Override
     public boolean canReceiveFluid() {
         return false;
+    }
+
+    @Override
+    public LogisticsModularUI getPipeGui() {
+        // the window of its fluid sink module, with the module's upgrades and the settings (sides, priority)
+        return PipeGuiFactory.fromModule(this, sink());
     }
 }

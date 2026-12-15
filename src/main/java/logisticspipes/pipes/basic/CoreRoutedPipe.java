@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -18,7 +19,6 @@ import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
-import java.util.concurrent.PriorityBlockingQueue;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.crash.CrashReportCategory;
@@ -37,8 +37,10 @@ import net.minecraftforge.fluids.FluidStack;
 import logisticspipes.LPConstants;
 import logisticspipes.LogisticsPipes;
 import logisticspipes.api.ILogisticsPowerProvider;
+import logisticspipes.api.IMUICompatiblePipeV2;
 import logisticspipes.asm.te.ILPTEInformation;
 import logisticspipes.blocks.LogisticsSecurityTileEntity;
+import logisticspipes.blocks.powertile.PowerPoolStorage;
 import logisticspipes.config.Configs;
 import logisticspipes.interfaces.IClientState;
 import logisticspipes.interfaces.IInventoryUtil;
@@ -57,6 +59,7 @@ import logisticspipes.interfaces.routing.IRequest;
 import logisticspipes.interfaces.routing.IRequestItems;
 import logisticspipes.interfaces.routing.IRequireReliableFluidTransport;
 import logisticspipes.interfaces.routing.IRequireReliableTransport;
+import logisticspipes.items.ItemLegacyWrench;
 import logisticspipes.items.ItemPipeSignCreator;
 import logisticspipes.logisticspipes.ExtractionMode;
 import logisticspipes.logisticspipes.IAdjacentWorldAccess;
@@ -84,6 +87,9 @@ import logisticspipes.pipefxhandlers.Particles;
 import logisticspipes.pipefxhandlers.PipeFXRenderHandler;
 import logisticspipes.pipes.basic.debug.DebugLogController;
 import logisticspipes.pipes.basic.debug.StatusEntry;
+import logisticspipes.pipes.modulehost.IModuleHostPipe;
+import logisticspipes.pipes.modulehost.ItemTarget;
+import logisticspipes.pipes.modulehost.ModuleHost;
 import logisticspipes.pipes.signs.IPipeSign;
 import logisticspipes.pipes.upgrades.UpgradeManager;
 import logisticspipes.proxy.MainProxy;
@@ -97,8 +103,15 @@ import logisticspipes.proxy.computers.interfaces.SetSourceMod;
 import logisticspipes.proxy.computers.wrapper.CCWrapperInformation.SourceMod;
 import logisticspipes.routing.ExitRoute;
 import logisticspipes.routing.IRouter;
+import logisticspipes.routing.InTransitTracker;
 import logisticspipes.routing.ItemRoutingInformation;
 import logisticspipes.routing.ServerRouter;
+import logisticspipes.routing.astar.CategoryInterests;
+import logisticspipes.routing.astar.InterestRegistry;
+import logisticspipes.routing.astar.ItemCategory;
+import logisticspipes.routing.astar.JunctionRouter;
+import logisticspipes.routing.astar.LPJunctionNetwork;
+import logisticspipes.routing.astar.RouterIds;
 import logisticspipes.routing.order.IOrderInfoProvider;
 import logisticspipes.routing.order.LogisticsItemOrderManager;
 import logisticspipes.routing.order.LogisticsOrderManager;
@@ -127,7 +140,11 @@ import lombok.Getter;
 @CCType(name = "LogisticsPipes:Normal")
 public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         implements IClientState, IRequestItems, IAdjacentWorldAccess, ITrackStatistics, IWorldProvider,
-        IWatchingHandler, IPipeServiceProvider, IQueueCCEvent, ILPPositionProvider {
+        IWatchingHandler, IPipeServiceProvider, IQueueCCEvent, ILPPositionProvider, IModuleHostPipe {
+
+    // the modules of the pipe: the built-in module of a pipe that is one module (see hostModule) or the slots of a
+    // chassis; null for the other pipes
+    protected ModuleHost moduleHost;
 
     public enum ItemSendMode {
         Normal,
@@ -158,9 +175,7 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
 
     protected RouteLayer _routeLayer;
     protected TransportLayer _transportLayer;
-    protected final PriorityBlockingQueue<ItemRoutingInformation> _inTransitToMe = new PriorityBlockingQueue<>(
-            10,
-            new ItemRoutingInformation.DelayComparator());
+    protected final InTransitTracker _inTransitToMe = new InTransitTracker();
 
     protected UpgradeManager upgradeManager = new UpgradeManager(this);
     protected LogisticsItemOrderManager _orderItemManager = null;
@@ -230,7 +245,72 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
 
     @Override
     public ISlotUpgradeManager getUpgradeManager(ModulePositionType slot, int positionInt) {
+        if (hasModuleHost() && positionInt == 0
+                && (slot == ModulePositionType.IN_PIPE || slot == ModulePositionType.SLOT)) {
+            // the module's own upgrades; the ones installed on the pipe still count (see ModuleUpgradeManager)
+            return moduleHost.getUpgradeManager(0);
+        }
         return upgradeManager;
+    }
+
+    /*** a pipe that is one module ***/
+
+    /**
+     * Makes this pipe the host of that one module: the module is made now, owns its upgrades and never leaves the pipe.
+     * Called by the constructor of the pipe class.
+     */
+    protected final void hostModule(int moduleId) {
+        moduleHost = ModuleHost.forSingleModule(this, new ItemStack(LogisticsPipes.ModuleItem, 1, moduleId));
+    }
+
+    /**
+     * @return true if the pipe is one built-in module on a module host
+     */
+    public final boolean hasModuleHost() {
+        return moduleHost != null && moduleHost.isSingleModule();
+    }
+
+    /**
+     * @return the built-in module, null for a pipe without one (also while the parent constructors run)
+     */
+    protected final LogisticsModule hostedModule() {
+        return hasModuleHost() ? moduleHost.getModule(0) : null;
+    }
+
+    /*** IModuleHostPipe ***/
+
+    /**
+     * Every side the pipe connects to; the chassis gives only the side it points at.
+     */
+    @Override
+    public List<ForgeDirection> getTargetDirections() {
+        if (container == null) {
+            return Collections.emptyList();
+        }
+        List<ForgeDirection> sides = new ArrayList<>(6);
+        for (ForgeDirection dir : ForgeDirection.VALID_DIRECTIONS) {
+            TileEntity tile = container.getTile(dir);
+            if (tile != null && MainProxy.checkPipesConnections(container, tile, dir)) {
+                sides.add(dir);
+            }
+        }
+        return sides;
+    }
+
+    @Override
+    public void sendItem(ItemStack stack) {
+        transport.sendItem(stack);
+    }
+
+    @Override
+    public void onHostModulesChanged(boolean moduleRemoved) {}
+
+    @Override
+    public void setTile(TileEntity tile) {
+        super.setTile(tile);
+        if (moduleHost != null) {
+            moduleHost.registerPositions();
+        }
     }
 
     @Override
@@ -247,7 +327,7 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         if (from == null) {
             throw new NullPointerException();
         }
-        _sendQueue.addLast(new Triplet<>(routedItem, from, ItemSendMode.Normal));
+        addToSendQueue(new Triplet<>(routedItem, from, ItemSendMode.Normal));
         sendQueueChanged(false);
     }
 
@@ -255,8 +335,56 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         if (from == null) {
             throw new NullPointerException();
         }
-        _sendQueue.addLast(new Triplet<>(routedItem, from, mode));
+        addToSendQueue(new Triplet<>(routedItem, from, mode));
         sendQueueChanged(false);
+    }
+
+    private void addToSendQueue(Triplet<IRoutedItem, ForgeDirection, ItemSendMode> routedItem) {
+        _sendQueue.addLast(routedItem);
+        trackQueuedSend(routedItem.getValue1());
+    }
+
+    private Triplet<IRoutedItem, ForgeDirection, ItemSendMode> removeFirstFromSendQueueForSending() {
+        return _sendQueue.removeFirst();
+    }
+
+    private void refreshSendQueueTracking() {
+        for (Triplet<IRoutedItem, ForgeDirection, ItemSendMode> routedItem : _sendQueue) {
+            routedItem.getValue1().getInfo().resetDelay();
+            trackQueuedSend(routedItem.getValue1());
+        }
+    }
+
+    private void clearSendQueue() {
+        for (Triplet<IRoutedItem, ForgeDirection, ItemSendMode> routedItem : _sendQueue) {
+            untrackQueuedSend(routedItem.getValue1());
+        }
+        _sendQueue.clear();
+    }
+
+    private void trackQueuedSend(IRoutedItem routedItem) {
+        CoreRoutedPipe destinationPipe = getDestinationPipe(routedItem);
+        if (destinationPipe != null) {
+            destinationPipe.notifyOfSend(routedItem.getInfo());
+        }
+    }
+
+    private void untrackQueuedSend(IRoutedItem routedItem) {
+        CoreRoutedPipe destinationPipe = getDestinationPipe(routedItem);
+        if (destinationPipe != null) {
+            destinationPipe.notifyOfQueuedSendRemoval(routedItem.getInfo());
+        }
+    }
+
+    private CoreRoutedPipe getDestinationPipe(IRoutedItem routedItem) {
+        if (routedItem.getDestination() < 0) {
+            return null;
+        }
+        IRouter r = SimpleServiceLocator.routerManager.getRouterUnsafe(routedItem.getDestination(), false);
+        if (r != null) {
+            return r.getCachedPipe();
+        }
+        return null;
     }
 
     /**
@@ -267,6 +395,11 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         return 0;
     }
 
+    /** Injects an extracted stack or fluid packet into transport immediately, bypassing the send queue. */
+    public void sendRoutedItemImmediately(IRoutedItem routedItem, ForgeDirection from) {
+        sendRoutedItem(routedItem, from);
+    }
+
     private void sendRoutedItem(IRoutedItem routedItem, ForgeDirection from) {
 
         if (from == null) {
@@ -275,14 +408,9 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
 
         transport.injectItem(routedItem, from.getOpposite());
 
-        IRouter r = SimpleServiceLocator.routerManager.getRouterUnsafe(routedItem.getDestination(), false);
-        if (r != null) {
-            CoreRoutedPipe pipe = r.getCachedPipe();
-            if (pipe != null) {
-                pipe.notifyOfSend(routedItem.getInfo());
-            } else {
-                // TODO: handle sending items to known chunk-unloaded destination?
-            }
+        CoreRoutedPipe destinationPipe = getDestinationPipe(routedItem);
+        if (destinationPipe != null) {
+            destinationPipe.notifyOfSend(routedItem.getInfo());
         } // should not be able to send to a non-existing router
           // router.startTrackingRoutedItem((RoutedEntityItem) routedItem.getTravelingItem());
         spawnParticle(Particles.OrangeParticle, 2);
@@ -296,7 +424,20 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         // LogisticsPipes.log.info("Sending: "+routedItem.getIDStack().getItem().getFriendlyName());
     }
 
+    private void notifyOfQueuedSendRemoval(ItemRoutingInformation routedItem) {
+        removeFromInTransit(routedItem);
+    }
+
     public void notifyOfReroute(ItemRoutingInformation routedItem) {
+        removeFromInTransit(routedItem);
+    }
+
+    /** An item already travelling was given this pipe as its new destination. */
+    public void notifyOfRerouteTo(ItemRoutingInformation routedItem) {
+        notifyOfSend(routedItem);
+    }
+
+    private void removeFromInTransit(ItemRoutingInformation routedItem) {
         _inTransitToMe.remove(routedItem);
     }
 
@@ -304,7 +445,7 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
     // refresh this
     public void refreshItem(ItemRoutingInformation routedItem) {
         if (_inTransitToMe.contains(routedItem)) {
-            _inTransitToMe.remove(routedItem);
+            removeFromInTransit(routedItem);
             _inTransitToMe.add(routedItem);
         }
     }
@@ -360,7 +501,6 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
      * Only Called Server Side Only Called when the pipe is enabled
      */
     public void enabledUpdateEntity() {
-        powerHandler.update();
         for (int i = 0; i < 6; i++) {
             if (signItem[i] != null) {
                 signItem[i].updateServerSide();
@@ -399,14 +539,13 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
 
         // remove old items _inTransit -- these should have arrived, but have probably been lost instead. In either
         // case, it will allow a re-send so that another attempt to re-fill the inventory can be made.
-        while (_inTransitToMe.peek() != null && _inTransitToMe.peek().getTickToTimeOut() <= 0) {
-            final ItemRoutingInformation p = _inTransitToMe.poll();
-            if (p != null) {
+        if (isNthTick(20)) {
+            _inTransitToMe.removeTimedOut(p -> {
                 if (LPConstants.DEBUG) {
                     LogisticsPipes.log.info("Timed Out: {} ({})", p.getItem().getFriendlyName(), p.hashCode());
                 }
                 debug.log("Timed Out: %s (%d)", p.getItem().getFriendlyName(), p.hashCode());
-            }
+            });
         }
         // update router before ticking logic/transport
         getRouter().update(
@@ -430,16 +569,17 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         ignoreDisableUpdateEntity();
         _initialInit = false;
         if (!_sendQueue.isEmpty()) {
+            refreshSendQueueTracking();
             if (getItemSendMode() == ItemSendMode.Normal) {
                 Triplet<IRoutedItem, ForgeDirection, ItemSendMode> itemToSend = _sendQueue.getFirst();
                 sendRoutedItem(itemToSend.getValue1(), itemToSend.getValue2());
-                _sendQueue.removeFirst();
+                removeFirstFromSendQueueForSending();
                 for (int i = 0; i < 16 && !_sendQueue.isEmpty()
                         && _sendQueue.getFirst().getValue3() == ItemSendMode.Fast; i++) {
                     if (!_sendQueue.isEmpty()) {
                         itemToSend = _sendQueue.getFirst();
                         sendRoutedItem(itemToSend.getValue1(), itemToSend.getValue2());
-                        _sendQueue.removeFirst();
+                        removeFirstFromSendQueueForSending();
                     }
                 }
                 sendQueueChanged(false);
@@ -448,7 +588,7 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
                     if (!_sendQueue.isEmpty()) {
                         Triplet<IRoutedItem, ForgeDirection, ItemSendMode> itemToSend = _sendQueue.getFirst();
                         sendRoutedItem(itemToSend.getValue1(), itemToSend.getValue2());
-                        _sendQueue.removeFirst();
+                        removeFirstFromSendQueueForSending();
                     }
                 }
                 sendQueueChanged(false);
@@ -470,13 +610,20 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
             return;
         }
         enabledUpdateEntity();
+        if (moduleHost != null) {
+            moduleHost.tickManagers();
+        }
         if (getLogisticsModule() == null) {
             return;
         }
         getLogisticsModule().tick();
     }
 
-    protected void onAllowedRemoval() {}
+    protected void onAllowedRemoval() {
+        if (moduleHost != null && MainProxy.isServer(getWorld())) {
+            moduleHost.dropModules();
+        }
+    }
 
     // From BaseRoutingLogic
     public void throttledUpdateEntity() {}
@@ -497,12 +644,12 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
     private void doDebugStuff(EntityPlayer entityplayer) {
         // entityplayer.worldObj.setWorldTime(4951);
         IRouter r = getRouter();
-        if (!(r instanceof ServerRouter)) {
+        if (!(r instanceof ServerRouter) && !(r instanceof JunctionRouter)) {
             return;
         }
         System.out.println("***");
         System.out.println("---------Interests---------------");
-        for (Entry<ItemIdentifier, Set<IRouter>> i : ServerRouter.getInterestedInSpecifics().entrySet()) {
+        for (Entry<ItemIdentifier, Set<IRouter>> i : InterestRegistry.getInterestedInSpecifics().entrySet()) {
             System.out.print(i.getKey().getFriendlyName() + ":");
             for (IRouter j : i.getValue()) {
                 System.out.print(j.getSimpleID() + ",");
@@ -510,17 +657,31 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
             System.out.println();
         }
 
+        for (Entry<ItemCategory, Map<Object, Set<IRouter>>> category : InterestRegistry.getInterestedInCategories()
+                .entrySet()) {
+            for (Entry<Object, Set<IRouter>> value : category.getValue().entrySet()) {
+                System.out.print(category.getKey() + "=" + value.getKey() + ":");
+                for (IRouter j : value.getValue()) {
+                    System.out.print(j.getSimpleID() + ",");
+                }
+                System.out.println();
+            }
+        }
+
         System.out.print("ALL ITEMS:");
-        for (IRouter j : ServerRouter.getInterestedInGeneral()) {
+        for (IRouter j : InterestRegistry.getInterestedInGeneral()) {
             System.out.print(j.getSimpleID() + ",");
         }
         System.out.println();
 
-        ServerRouter sr = (ServerRouter) r;
+        Map<CoreRoutedPipe, ExitRoute> adjacentPipes = r instanceof JunctionRouter ? ((JunctionRouter) r)._adjacent
+                : ((ServerRouter) r)._adjacent;
+        boolean[] sideDisconnected = r instanceof JunctionRouter ? ((JunctionRouter) r).sideDisconnected
+                : ((ServerRouter) r).sideDisconnected;
 
         System.out.println(r);
         System.out.println("---------CONNECTED TO---------------");
-        for (CoreRoutedPipe adj : sr._adjacent.keySet()) {
+        for (CoreRoutedPipe adj : adjacentPipes.keySet()) {
             System.out.println(adj.getRouter().getSimpleID());
         }
         System.out.println();
@@ -552,7 +713,7 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         System.out.println();
         System.out.println("++++++++++CONNECTIONS+++++++++++++++");
         System.out.println(Arrays.toString(ForgeDirection.VALID_DIRECTIONS));
-        System.out.println(Arrays.toString(sr.sideDisconnected));
+        System.out.println(Arrays.toString(sideDisconnected));
         System.out.println(Arrays.toString(container.pipeConnectionsBuffer));
         System.out.println();
         System.out.println("~~~~~~~~~~~~~~~POWER~~~~~~~~~~~~~~~~");
@@ -568,7 +729,14 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         System.out.println("################END#################");
         refreshConnectionAndRender(true);
         System.out.print("");
-        sr.CreateRouteTable(Integer.MAX_VALUE);
+        if (r instanceof JunctionRouter) {
+            for (String line : LPJunctionNetwork.describe()) {
+                System.out.println(line);
+            }
+            ((JunctionRouter) r).recomputeNetworkView();
+        } else {
+            ((ServerRouter) r).CreateRouteTable(Integer.MAX_VALUE);
+        }
     }
 
     // end FromBaseRoutingLogic
@@ -646,26 +814,7 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         } else if ((router != null) && getRouter().isRoutedExit(connection)) {
             return getRoutedTexture(connection);
         } else {
-            TextureType texture = getNonRoutedTexture(connection);
-            if (this.getUpgradeManager().hasRFPowerSupplierUpgrade()
-                    || this.getUpgradeManager().getIC2PowerLevel() > 0) {
-                if (texture.fileName.equals(Textures.LOGISTICSPIPE_NOTROUTED_TEXTURE.fileName)) {
-                    texture = Textures.LOGISTICSPIPE_NOTROUTED_POWERED_TEXTURE;
-                } else if (texture.fileName.equals(Textures.LOGISTICSPIPE_LIQUID_TEXTURE.fileName)) {
-                    texture = Textures.LOGISTICSPIPE_LIQUID_POWERED_TEXTURE;
-                } else if (texture.fileName.equals(Textures.LOGISTICSPIPE_POWERED_TEXTURE.fileName)) {
-                    texture = Textures.LOGISTICSPIPE_POWERED_POWERED_TEXTURE;
-                } else if (texture.fileName.equals(Textures.LOGISTICSPIPE_CHASSI_NOTROUTED_TEXTURE.fileName)) {
-                    texture = Textures.LOGISTICSPIPE_NOTROUTED_POWERED_TEXTURE;
-                } else if (texture.fileName.equals(Textures.LOGISTICSPIPE_CHASSI_DIRECTION_TEXTURE.fileName)) {
-                    texture = Textures.LOGISTICSPIPE_DIRECTION_POWERED_TEXTURE;
-                } else {
-                    System.out.println("Unknown texture to power, :" + texture.fileName);
-                    System.out.println(this.getClass());
-                    System.out.println(connection);
-                }
-            }
-            return texture;
+            return getNonRoutedTexture(connection);
         }
     }
 
@@ -747,6 +896,7 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
             }
         }
         nbttagcompound.setString("routerId", routerId);
+        nbttagcompound.setInteger("disconnectedSides", disconnectedMask());
         nbttagcompound.setLong("stat_lifetime_sent", stat_lifetime_sent);
         nbttagcompound.setLong("stat_lifetime_recieved", stat_lifetime_recieved);
         nbttagcompound.setLong("stat_lifetime_relayed", stat_lifetime_relayed);
@@ -794,6 +944,9 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
                 nbttagcompound.setBoolean("PipeSign_" + i, false);
             }
         }
+        if (moduleHost != null) {
+            moduleHost.writeToNBT(nbttagcompound);
+        }
     }
 
     @Override
@@ -807,13 +960,21 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         stat_lifetime_sent = nbttagcompound.getLong("stat_lifetime_sent");
         stat_lifetime_recieved = nbttagcompound.getLong("stat_lifetime_recieved");
         stat_lifetime_relayed = nbttagcompound.getLong("stat_lifetime_relayed");
+        // before the upgrades: loading them migrates old connection upgrades into these sides
+        disconnectedSides.clear();
+        int disconnected = nbttagcompound.getInteger("disconnectedSides");
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            if ((disconnected & (1 << side.ordinal())) != 0) {
+                disconnectedSides.add(side);
+            }
+        }
         if (getLogisticsModule() != null) {
             getLogisticsModule().readFromNBT(nbttagcompound);
         }
         upgradeManager.readFromNBT(nbttagcompound.getCompoundTag("upgradeManager"));
         powerHandler.readFromNBT(nbttagcompound.getCompoundTag("powerHandler"));
 
-        _sendQueue.clear();
+        clearSendQueue();
         NBTTagList sendqueue = nbttagcompound.getTagList("sendqueue", nbttagcompound.getId());
         for (int i = 0; i < sendqueue.tagCount(); i++) {
             NBTTagCompound tagentry = sendqueue.getCompoundTagAt(i);
@@ -821,7 +982,7 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
             LPTravelingItemServer item = new LPTravelingItemServer(tagentityitem);
             ForgeDirection from = ForgeDirection.values()[tagentry.getByte("from")];
             ItemSendMode mode = ItemSendMode.values()[tagentry.getByte("mode")];
-            _sendQueue.add(new Triplet<>(item, from, mode));
+            addToSendQueue(new Triplet<>(item, from, mode));
         }
         for (int i = 0; i < 6; i++) {
             if (nbttagcompound.getBoolean("PipeSign_" + i)) {
@@ -835,6 +996,9 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
                     throw new RuntimeException(e);
                 }
             }
+        }
+        if (moduleHost != null) {
+            moduleHost.readFromNBT(nbttagcompound);
         }
     }
 
@@ -954,11 +1118,19 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
 
         if (SimpleServiceLocator.toolWrenchHandler.isWrenchEquipped(entityplayer)
                 && SimpleServiceLocator.toolWrenchHandler.canWrench(entityplayer, getX(), getY(), getZ())) {
-            if (MainProxy.isServer(entityplayer.worldObj)) {
+            if (!(entityplayer.getHeldItem().getItem() instanceof ItemLegacyWrench)
+                    && this instanceof IMUICompatiblePipeV2) {
+                if (MainProxy.isServer(entityplayer.worldObj)) {
+                    if (settings == null || settings.openGui) {
+                        ((IMUICompatiblePipeV2) this).openGui(entityplayer, this);
+                    } else {
+                        entityplayer.addChatComponentMessage(new ChatComponentTranslation("lp.chat.permissiondenied"));
+                    }
+                }
+            } else if (MainProxy.isServer(entityplayer.worldObj)) {
                 if (settings == null || settings.openGui) {
-                    if (getLogisticsModule() != null && getLogisticsModule() instanceof LogisticsGuiModule) {
-                        ((LogisticsGuiModule) getLogisticsModule()).getPipeGuiProviderForModule().setTilePos(container)
-                                .open(entityplayer);
+                    if (getLogisticsModule() instanceof LogisticsGuiModule guiModule && guiModule.hasLegacyPipeGui()) {
+                        guiModule.getPipeGuiProviderForModule().setTilePos(container).open(entityplayer);
                     } else {
                         onWrenchClicked(entityplayer);
                     }
@@ -1090,9 +1262,75 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         return (super.canPipeConnect(tile, dir) || logisitcsIsPipeConnected(tile, dir)) && !disconnectPipe(tile, dir);
     }
 
+    // sides the player disconnected with shift + wrench (the old connection upgrades are migrated into this)
+    private final EnumSet<ForgeDirection> disconnectedSides = EnumSet.noneOf(ForgeDirection.class);
+
+    /**
+     * @return true if the player disconnected that side
+     */
+    public boolean isSideDisconnected(ForgeDirection side) {
+        return disconnectedSides.contains(side);
+    }
+
+    /**
+     * Connects or disconnects the side, without updating the connections: for loading. See
+     * {@link #toggleSideDisconnected}.
+     */
+    public void setSideDisconnected(ForgeDirection side, boolean disconnected) {
+        if (side == null || side == ForgeDirection.UNKNOWN) {
+            return;
+        }
+        if (disconnected) {
+            disconnectedSides.add(side);
+        } else {
+            disconnectedSides.remove(side);
+        }
+    }
+
+    /**
+     * Connects a disconnected side or disconnects a connected one, and updates the connections and the routing.
+     *
+     * @return true if the side is disconnected now
+     */
+    public boolean toggleSideDisconnected(ForgeDirection side) {
+        boolean disconnect = !isSideDisconnected(side);
+        setSideDisconnected(side, disconnect);
+        connectionUpdate();
+        if (container != null) {
+            container.markDirty();
+            // the client draws the side grid and the settings window from it
+            container.sendUpdateToClient();
+        }
+        return disconnect;
+    }
+
+    /**
+     * @return true if the pipe works on one adjacent side the player picks (a chassis, a pattern crafting pipe); the
+     *         screwdriver and the settings window pick it
+     */
+    public boolean hasWorkingSide() {
+        return false;
+    }
+
+    /**
+     * @return the side the pipe works on, {@link ForgeDirection#UNKNOWN} for none
+     */
+    public ForgeDirection getWorkingSide() {
+        return ForgeDirection.UNKNOWN;
+    }
+
+    /**
+     * Makes the pipe work on that side, if there is something there it can work on. Runs on the server.
+     *
+     * @return true if the side is the working side now
+     */
+    public boolean setWorkingSide(ForgeDirection side) {
+        return false;
+    }
+
     @Override
     public final boolean isSideBlocked(ForgeDirection side, boolean ignoreSystemDisconnection) {
-        if (getUpgradeManager().isSideDisconnected(side)) {
+        if (disconnectedSides.contains(side)) {
             return true;
         }
         if (container != null && side != ForgeDirection.UNKNOWN && container.tilePart.hasBlockingPluggable(side)) {
@@ -1122,14 +1360,12 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
 
     /* Power System */
 
-    public List<Pair<ILogisticsPowerProvider, List<IFilter>>> getRoutedPowerProviders() {
-        if (MainProxy.isClient(getWorld())) {
+    /** The power pool this pipe draws from, or {@code null} (client, not placed yet, no pool). */
+    public PowerPoolStorage getPowerPool() {
+        if (MainProxy.isClient(getWorld()) || stillNeedReplace) {
             return null;
         }
-        if (stillNeedReplace) {
-            return null;
-        }
-        return getRouter().getPowerProvider();
+        return getRouter().getPowerPool();
     }
 
     @Override
@@ -1160,21 +1396,8 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         if (providersToIgnore != null && providersToIgnore.contains(this)) {
             return false;
         }
-        List<Pair<ILogisticsPowerProvider, List<IFilter>>> list = getRoutedPowerProviders();
-        if (list == null) {
-            return false;
-        }
-        outer: for (Pair<ILogisticsPowerProvider, List<IFilter>> provider : list) {
-            for (IFilter filter : provider.getValue2()) {
-                if (filter.blockPower()) {
-                    continue outer;
-                }
-            }
-            if (provider.getValue1().canUseEnergy(amount, providersToIgnore)) {
-                return true;
-            }
-        }
-        return false;
+        PowerPoolStorage pool = getPowerPool();
+        return pool != null && pool.canUseEnergy(amount);
     }
 
     @Override
@@ -1192,37 +1415,21 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         if (amount == 0) {
             return true;
         }
-        if (providersToIgnore == null) {
-            providersToIgnore = new ArrayList<>();
-        }
-        if (providersToIgnore.contains(this)) {
+        if (providersToIgnore != null && providersToIgnore.contains(this)) {
             return false;
         }
-        providersToIgnore.add(this);
-        List<Pair<ILogisticsPowerProvider, List<IFilter>>> list = getRoutedPowerProviders();
-        if (list == null) {
+        PowerPoolStorage pool = getPowerPool();
+        if (pool == null || !pool.useEnergy(amount)) {
             return false;
         }
-        outer: for (Pair<ILogisticsPowerProvider, List<IFilter>> provider : list) {
-            for (IFilter filter : provider.getValue2()) {
-                if (filter.blockPower()) {
-                    continue outer;
-                }
+        if (sparkles) {
+            int particlecount = amount;
+            if (particlecount > 10) {
+                particlecount = 10;
             }
-            if (provider.getValue1().canUseEnergy(amount, providersToIgnore)) {
-                if (provider.getValue1().useEnergy(amount, providersToIgnore)) {
-                    if (sparkles) {
-                        int particlecount = amount;
-                        if (particlecount > 10) {
-                            particlecount = 10;
-                        }
-                        spawnParticle(Particles.GoldParticle, particlecount);
-                    }
-                    return true;
-                }
-            }
+            spawnParticle(Particles.GoldParticle, particlecount);
         }
-        return false;
+        return true;
     }
 
     @Override
@@ -1256,6 +1463,10 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
 
     public boolean hasGenericInterests() {
         return false;
+    }
+
+    public CategoryInterests getCategoryInterests() {
+        return CategoryInterests.EMPTY;
     }
 
     public ISecurityProvider getSecurityProvider() {
@@ -1352,7 +1563,7 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
     }
 
     public void notifyOfItemArival(ItemRoutingInformation information) {
-        _inTransitToMe.remove(information);
+        removeFromInTransit(information);
         if (this instanceof IRequireReliableTransport) {
             ((IRequireReliableTransport) this).itemArrived(information.getItem(), information.targetInfo);
         }
@@ -1369,13 +1580,24 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
 
     @Override
     public int countOnRoute(ItemIdentifier it) {
-        int count = 0;
+        return _inTransitToMe.count(it);
+    }
+
+    /**
+     * @return the amount of that fluid on its way to this pipe in fluid containers
+     */
+    public int countOnRoute(FluidIdentifier ident) {
+        int amount = 0;
         for (ItemRoutingInformation next : _inTransitToMe) {
-            if (next.getItem().getItem().equals(it)) {
-                count += next.getItem().getStackSize();
+            ItemIdentifierStack item = next.getItem();
+            if (item.getItem().isFluidContainer()) {
+                FluidStack liquid = SimpleServiceLocator.logisticsFluidManager.getFluidFromContainer(item);
+                if (liquid != null && FluidIdentifier.get(liquid).equals(ident)) {
+                    amount += liquid.amount;
+                }
             }
         }
-        return count;
+        return amount;
     }
 
     @Override
@@ -1474,7 +1696,7 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
             }
         }
         final Object fSourceId = sourceId;
-        BitSet set = new BitSet(ServerRouter.getBiggestSimpleID());
+        BitSet set = new BitSet(RouterIds.getBiggestSimpleID());
         for (ExitRoute exit : getRouter().getIRoutersByCost()) {
             if (exit.destination != null && !set.get(exit.destination.getSimpleID())) {
                 exit.destination.queueTask(10, (pipe, router) -> pipe.handleMesssage(computerId, message, fSourceId));
@@ -1500,7 +1722,7 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
             }
         }
         final Object fSourceId = sourceId;
-        BitSet set = new BitSet(ServerRouter.getBiggestSimpleID());
+        BitSet set = new BitSet(RouterIds.getBiggestSimpleID());
         for (ExitRoute exit : getRouter().getIRoutersByCost()) {
             if (exit.destination != null && !set.get(exit.destination.getSimpleID())) {
                 exit.destination.queueTask(10, (pipe, router) -> pipe.handleBroadcast(message, fSourceId));
@@ -1512,9 +1734,7 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
     @CCCommand(description = "Returns the access to the pipe of the givven router UUID")
     @CCDirectCall
     public Object getPipeForUUID(String sUuid) throws PermissionException {
-        if (!getUpgradeManager().hasCCRemoteControlUpgrade()) {
-            throw new PermissionException();
-        }
+        // no upgrade needed any more (the CC remote control upgrade is deprecated); only pipes of this network
         UUID uuid;
         try {
             uuid = UUID.fromString(sUuid);
@@ -1580,43 +1800,91 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         if (inv == null) {
             return null;
         }
+        return adaptInventory(inv, getPointedOrientation().getOpposite(), mode, forExtraction);
+    }
+
+    /**
+     * @return that inventory seen from that side of it, hiding what the extraction mode leaves in it
+     */
+    private static IInventoryUtil adaptInventory(IInventory inv, ForgeDirection side, ExtractionMode mode,
+            boolean forExtraction) {
         if (inv instanceof net.minecraft.inventory.ISidedInventory) {
             inv = new SidedInventoryMinecraftAdapter(
                     (net.minecraft.inventory.ISidedInventory) inv,
-                    getPointedOrientation().getOpposite(),
+                    side,
                     forExtraction);
         }
         switch (mode) {
             case LeaveFirst:
-                return SimpleServiceLocator.inventoryUtilFactory
-                        .getHidingInventoryUtil(inv, getPointedOrientation().getOpposite(), false, false, 1, 0);
+                return SimpleServiceLocator.inventoryUtilFactory.getHidingInventoryUtil(inv, side, false, false, 1, 0);
             case LeaveLast:
-                return SimpleServiceLocator.inventoryUtilFactory
-                        .getHidingInventoryUtil(inv, getPointedOrientation().getOpposite(), false, false, 0, 1);
+                return SimpleServiceLocator.inventoryUtilFactory.getHidingInventoryUtil(inv, side, false, false, 0, 1);
             case LeaveFirstAndLast:
-                return SimpleServiceLocator.inventoryUtilFactory
-                        .getHidingInventoryUtil(inv, getPointedOrientation().getOpposite(), false, false, 1, 1);
+                return SimpleServiceLocator.inventoryUtilFactory.getHidingInventoryUtil(inv, side, false, false, 1, 1);
             case Leave1PerStack:
-                return SimpleServiceLocator.inventoryUtilFactory
-                        .getHidingInventoryUtil(inv, getPointedOrientation().getOpposite(), true, false, 0, 0);
+                return SimpleServiceLocator.inventoryUtilFactory.getHidingInventoryUtil(inv, side, true, false, 0, 0);
             case Leave1PerType:
-                return SimpleServiceLocator.inventoryUtilFactory
-                        .getHidingInventoryUtil(inv, getPointedOrientation().getOpposite(), false, true, 0, 0);
+                return SimpleServiceLocator.inventoryUtilFactory.getHidingInventoryUtil(inv, side, false, true, 0, 0);
             default:
                 break;
         }
-        return SimpleServiceLocator.inventoryUtilFactory
-                .getHidingInventoryUtil(inv, getPointedOrientation().getOpposite(), false, false, 0, 0);
+        return SimpleServiceLocator.inventoryUtilFactory.getHidingInventoryUtil(inv, side, false, false, 0, 0);
+    }
+
+    @Override
+    public List<ItemTarget> getItemTargets(ExtractionMode mode, boolean forExtraction) {
+        return getItemTargets(mode, forExtraction, ForgeDirection.UNKNOWN);
+    }
+
+    @Override
+    public List<ItemTarget> getItemTargets(ExtractionMode mode, boolean forExtraction, ForgeDirection face) {
+        List<ItemTarget> targets = new ArrayList<>();
+        if (container == null) {
+            return targets;
+        }
+        for (ForgeDirection dir : getTargetDirections()) {
+            TileEntity tile = container.getTile(dir);
+            if (!(tile instanceof IInventory) || SimpleServiceLocator.pipeInformationManager.isItemPipe(tile)) {
+                continue;
+            }
+            IInventory inv = InventoryHelper.getInventory((IInventory) tile);
+            if (inv != null) {
+                ForgeDirection accessed = face == ForgeDirection.UNKNOWN ? dir.getOpposite() : face;
+                targets.add(new ItemTarget(adaptInventory(inv, accessed, mode, forExtraction), dir));
+            }
+        }
+        return targets;
     }
 
     @Override
     public IInventoryUtil getSneakyInventory(boolean forExtraction, ModulePositionType slot, int positionInt) {
         ISlotUpgradeManager manager = getUpgradeManager(slot, positionInt);
+        ForgeDirection[] faces = manager.getSneakyOrientations();
+        if (faces.length > 1) {
+            return getSneakyInventory(faces, forExtraction);
+        }
         ForgeDirection insertion = getPointedOrientation().getOpposite();
         if (manager.hasSneakyUpgrade()) {
             insertion = manager.getSneakyOrientation();
         }
         return getSneakyInventory(insertion, forExtraction);
+    }
+
+    /**
+     * @return the pointed inventory seen through several faces of a sneaky upgrade, the slots of each in order
+     */
+    public IInventoryUtil getSneakyInventory(ForgeDirection[] faces, boolean forExtraction) {
+        IInventory inv = getRealInventory();
+        if (inv == null) {
+            return null;
+        }
+        if (inv instanceof net.minecraft.inventory.ISidedInventory) {
+            inv = new SidedInventoryMinecraftAdapter(
+                    (net.minecraft.inventory.ISidedInventory) inv,
+                    faces,
+                    forExtraction);
+        }
+        return SimpleServiceLocator.inventoryUtilFactory.getInventoryUtil(inv, faces[0]);
     }
 
     @Override
@@ -1706,6 +1974,17 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         return itemToSend;
     }
 
+    @Override
+    public IRoutedItem sendStack(ItemStack stack, int destination, ItemSendMode mode, IAdditionalTargetInformation info,
+            ForgeDirection from) {
+        IRoutedItem itemToSend = SimpleServiceLocator.routedItemHelper.createNewTravelItem(stack);
+        itemToSend.setDestination(destination);
+        itemToSend.setTransportMode(TransportMode.Active);
+        itemToSend.setAdditionalTargetInformation(info);
+        queueRoutedItem(itemToSend, from, mode);
+        return itemToSend;
+    }
+
     public ForgeDirection getPointedOrientation() {
         return pointedDirection;
     }
@@ -1788,6 +2067,15 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         }
     }
 
+    public boolean hasPipeSigns() {
+        for (IPipeSign sign : signItem) {
+            if (sign != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public List<Pair<ForgeDirection, IPipeSign>> getPipeSigns() {
         List<Pair<ForgeDirection, IPipeSign>> list = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
@@ -1830,11 +2118,30 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
     @Override
     public void writeData(LPDataOutputStream data) throws IOException {
         data.writeBoolean(isOpaque());
+        data.writeByte(disconnectedMask());
     }
 
     @Override
     public void readData(LPDataInputStream data) throws IOException {
         isOpaqueClientSide = data.readBoolean();
+        int disconnected = data.readByte();
+        disconnectedSides.clear();
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            if ((disconnected & (1 << side.ordinal())) != 0) {
+                disconnectedSides.add(side);
+            }
+        }
+    }
+
+    /**
+     * @return the disconnected sides as bits by {@link ForgeDirection} ordinal
+     */
+    public int disconnectedMask() {
+        int mask = 0;
+        for (ForgeDirection side : disconnectedSides) {
+            mask |= 1 << side.ordinal();
+        }
+        return mask;
     }
 
     @Override
@@ -1842,7 +2149,7 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         if (MainProxy.isClient(getWorld())) {
             return Configs.OPAQUE || isOpaqueClientSide;
         } else {
-            return Configs.OPAQUE || this.getUpgradeManager().isOpaque();
+            return Configs.OPAQUE;
         }
     }
 

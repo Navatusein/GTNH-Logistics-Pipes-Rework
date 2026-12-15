@@ -18,6 +18,8 @@ import net.minecraft.util.IIcon;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import logisticspipes.gui.hud.modules.HUDCCBasedQuickSort;
+import logisticspipes.gui.modularUI.LogisticsModularUI;
+import logisticspipes.gui.modularUI.dynamicModules.ModuleCCBasedQuickSortMuiDynamic;
 import logisticspipes.interfaces.IClientInformationProvider;
 import logisticspipes.interfaces.IHUDModuleHandler;
 import logisticspipes.interfaces.IHUDModuleRenderer;
@@ -42,7 +44,7 @@ import logisticspipes.proxy.specialinventoryhandler.SpecialInventoryHandler;
 import logisticspipes.routing.ExitRoute;
 import logisticspipes.routing.IRouter;
 import logisticspipes.routing.PipeRoutingConnectionType;
-import logisticspipes.routing.ServerRouter;
+import logisticspipes.routing.astar.InterestRegistry;
 import logisticspipes.utils.PlayerCollectionList;
 import logisticspipes.utils.item.ItemIdentifier;
 import logisticspipes.utils.item.ItemIdentifierStack;
@@ -71,7 +73,8 @@ public class ModuleCCBasedQuickSort extends ModuleQuickSort
         if (sourceRouter == null) {
             return;
         }
-        BitSet routersIndex = ServerRouter.getRoutersInterestedIn((ItemIdentifier) null); // get only pipes with generic
+        BitSet routersIndex = InterestRegistry.getRoutersInterestedIn((ItemIdentifier) null); // get only pipes with
+                                                                                              // generic
         // interest
         List<ExitRoute> validDestinations = new ArrayList<>(); // get the routing table
         for (int i = routersIndex.nextSetBit(0); i >= 0; i = routersIndex.nextSetBit(i + 1)) {
@@ -118,7 +121,7 @@ public class ModuleCCBasedQuickSort extends ModuleQuickSort
         if (stalled) {
             currentTick = stalledDelay;
         } else {
-            currentTick = normalDelay;
+            currentTick = normalDelay();
         }
 
         // Extract Item
@@ -355,5 +358,22 @@ public class ModuleCCBasedQuickSort extends ModuleQuickSort
     @Override
     protected ModuleInHandGuiProvider getInHandGuiProvider() {
         return NewGuiHandler.getGui(CCBasedQuickSortInHand.class);
+    }
+
+    // its own window: unlike the quick sort it has a timeout to set
+
+    @Override
+    public LogisticsModularUI getHandGui() {
+        return new ModuleCCBasedQuickSortMuiDynamic(this, "");
+    }
+
+    @Override
+    public LogisticsModularUI getPipeGui() {
+        return new ModuleCCBasedQuickSortMuiDynamic(this, "");
+    }
+
+    @Override
+    public LogisticsModularUI getPipeGui(String prefix) {
+        return new ModuleCCBasedQuickSortMuiDynamic(this, prefix);
     }
 }

@@ -3,12 +3,14 @@ package logisticspipes.recipes;
 import static net.minecraftforge.oredict.RecipeSorter.Category.SHAPED;
 import static net.minecraftforge.oredict.RecipeSorter.Category.SHAPELESS;
 
+import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.CraftingManager;
+import net.minecraft.item.crafting.IRecipe;
 import net.minecraftforge.oredict.RecipeSorter;
 import net.minecraftforge.oredict.ShapelessOreRecipe;
 
@@ -18,7 +20,9 @@ import logisticspipes.config.Configs;
 import logisticspipes.items.ItemModule;
 import logisticspipes.items.ItemPipeComponents;
 import logisticspipes.items.ItemUpgrade;
+import logisticspipes.items.LogisticsItemCard;
 import logisticspipes.items.RemoteOrderer;
+import logisticspipes.modules.ModuleMigration;
 import logisticspipes.proxy.interfaces.ICraftingParts;
 
 // @formatter:off
@@ -35,7 +39,7 @@ public class RecipeManager {
         }
 
         public void addOrdererRecipe(ItemStack stack, String dye, ItemStack orderer) {
-            			craftingManager.getRecipeList().add(new ShapelessOrdererRecipe(stack, new Object[] {dye, orderer}));
+            			craftingManager.getRecipeList().add(new ShapelessOrdererRecipe(stack, dye, orderer));
         }
 
         public void addShapelessRecipe(ItemStack stack, CraftingDependency dependent, Object... objects) {
@@ -44,6 +48,10 @@ public class RecipeManager {
 
         public void addShapelessResetRecipe(Item item, int meta) {
             craftingManager.getRecipeList().add(new ShapelessResetRecipe(item, meta));
+        }
+
+        public void addRecipe(IRecipe recipe) {
+            craftingManager.getRecipeList().add(recipe);
         }
 
         public static class ShapelessOrdererRecipe extends ShapelessOreRecipe {
@@ -78,6 +86,11 @@ public class RecipeManager {
                 "logisticspipes:shapelessore", LPShapelessOreRecipe.class, SHAPELESS, "after:minecraft:shapeless");
         RecipeSorter.register(
                 "logisticspipes:shapelessreset", ShapelessResetRecipe.class, SHAPELESS, "after:minecraft:shapeless");
+        RecipeSorter.register(
+                "logisticspipes:frequencycardlink",
+                FrequencyCardLinkRecipe.class,
+                SHAPELESS,
+                "after:minecraft:shapeless");
         RecipeSorter.register(
                 "logisticspipes:shapelessorderer",
                 LocalCraftingManager.ShapelessOrdererRecipe.class,
@@ -157,26 +170,6 @@ public class RecipeManager {
                     parts.getChipTear2(),
                     'R',
                     Blocks.redstone_torch);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.LogisticsProviderPipeMk2, 1),
-                    CraftingDependency.Fast_Crafting,
-                    "U",
-                    "B",
-                    'B',
-                    LogisticsPipes.LogisticsProviderPipeMk1,
-                    'U',
-                    parts.getGearTear3());
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.LogisticsProviderPipeMk2, 1),
-                    CraftingDependency.Fast_Crafting,
-                    "U",
-                    "B",
-                    'B',
-                    LogisticsPipes.LogisticsProviderPipeMk1,
-                    'U',
-                    parts.getChipTear3());
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.LogisticsCraftingPipeMk1, 1),
@@ -453,116 +446,6 @@ public class RecipeManager {
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.BLANK));
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR),
-                    CraftingDependency.Active_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR),
-                    'U',
-                    Items.redstone);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR_MK2),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR),
-                    'U',
-                    parts.getGearTear2());
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR_MK2),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR),
-                    'U',
-                    parts.getChipTear2());
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR_MK2),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR),
-                    'U',
-                    parts.getGearTear2());
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR_MK2),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR_MK2),
-                    'U',
-                    Items.redstone);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR_MK2),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR),
-                    'U',
-                    parts.getChipTear2());
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR_MK3),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR_MK2),
-                    'U',
-                    parts.getGearTear3());
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR_MK3),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR_MK2),
-                    'U',
-                    parts.getChipTear3());
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR_MK3),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR_MK2),
-                    'U',
-                    parts.getGearTear3());
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR_MK3),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR_MK2),
-                    'U',
-                    parts.getChipTear3());
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR_MK3),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR_MK3),
-                    'U',
-                    Items.redstone);
-
-            RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.POLYMORPHIC_ITEMSINK),
                     CraftingDependency.Modular_Pipes,
                     "CGC",
@@ -615,36 +498,6 @@ public class RecipeManager {
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.BLANK));
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.TERMINUS),
-                    CraftingDependency.Modular_Pipes,
-                    "CGD",
-                    "rBr",
-                    'C',
-                    "dyeBlack",
-                    'D',
-                    "dyePurple",
-                    'G',
-                    parts.getGearTear1(),
-                    'r',
-                    Items.redstone,
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.BLANK));
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.TERMINUS),
-                    CraftingDependency.Modular_Pipes,
-                    "CGD",
-                    " B ",
-                    'C',
-                    "dyeBlack",
-                    'D',
-                    "dyePurple",
-                    'G',
-                    parts.getChipTear1(),
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.BLANK));
-
-            RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.PROVIDER),
                     CraftingDependency.Modular_Pipes,
                     "CGC",
@@ -669,26 +522,6 @@ public class RecipeManager {
                     parts.getChipTear2(),
                     'B',
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.BLANK));
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.PROVIDER_MK2),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.PROVIDER),
-                    'U',
-                    parts.getGearTear3());
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.PROVIDER_MK2),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.PROVIDER),
-                    'U',
-                    parts.getChipTear3());
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CRAFTER),
@@ -741,7 +574,7 @@ public class RecipeManager {
                     new ItemStack(LogisticsPipes.LogisticsParts, 1, 3));
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.MODBASEDITEMSINK),
+                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.TAG_ITEMSINK),
                     CraftingDependency.Sink_Modules,
                     "U",
                     "B",
@@ -751,42 +584,12 @@ public class RecipeManager {
                     parts.getGearTear2());
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.MODBASEDITEMSINK),
+                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.TAG_ITEMSINK),
                     CraftingDependency.Sink_Modules,
                     "U",
                     "B",
                     'B',
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ITEMSINK),
-                    'U',
-                    parts.getChipTear2());
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.OREDICTITEMSINK),
-                    CraftingDependency.Sink_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.MODBASEDITEMSINK),
-                    'U',
-                    Items.book);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CREATIVETABBASEDITEMSINK),
-                    CraftingDependency.Sink_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.OREDICTITEMSINK),
-                    'U',
-                    parts.getGearTear2());
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CREATIVETABBASEDITEMSINK),
-                    CraftingDependency.Sink_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.OREDICTITEMSINK),
                     'U',
                     parts.getChipTear2());
 
@@ -799,25 +602,6 @@ public class RecipeManager {
                     Items.enchanted_book,
                     'B',
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ITEMSINK));
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ENCHANTMENTSINK_MK2),
-                    CraftingDependency.Sink_Modules,
-                    "U",
-                    "B",
-                    'U',
-                    parts.getChipTear2(),
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ENCHANTMENTSINK));
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ENCHANTMENTSINK_MK2),
-                    CraftingDependency.Sink_Modules,
-                    "U",
-                    "B",
-                    'U',
-                    parts.getGearTear2(),
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ENCHANTMENTSINK));
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.LogisticsChassisPipeMk1, 1),
@@ -914,6 +698,8 @@ public class RecipeManager {
                     LogisticsPipes.LogisticsChassisPipeMk4,
                     'd',
                     parts.getChipTear3());
+
+            RecipeManager.addFluidModuleRecipes();
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.LogisticsPipeControllerItem, 1),
@@ -1101,6 +887,44 @@ public class RecipeManager {
                     Items.iron_ingot);
 
             RecipeManager.craftingManager.addRecipe(
+                    new ItemStack(
+                            LogisticsPipes.LogisticsSolidBlock, 1, LogisticsSolidBlock.LOGISTICS_CRAFTING_MONITOR),
+                    CraftingDependency.Advanced_Information,
+                    "iDi",
+                    "rSr",
+                    "iBi",
+                    'D',
+                    parts.getGearTear3(),
+                    'r',
+                    Items.redstone,
+                    'S',
+                    new ItemStack(
+                            LogisticsPipes.LogisticsSolidBlock, 1, LogisticsSolidBlock.LOGISTICS_STATISTICS_TABLE),
+                    'B',
+                    LogisticsPipes.LogisticsPatternCraftingPipe,
+                    'i',
+                    Items.iron_ingot);
+
+            RecipeManager.craftingManager.addRecipe(
+                    new ItemStack(
+                            LogisticsPipes.LogisticsSolidBlock, 1, LogisticsSolidBlock.LOGISTICS_CRAFTING_MONITOR),
+                    CraftingDependency.Advanced_Information,
+                    "iDi",
+                    "rSr",
+                    "iBi",
+                    'D',
+                    parts.getChipTear3(),
+                    'r',
+                    Items.redstone,
+                    'S',
+                    new ItemStack(
+                            LogisticsPipes.LogisticsSolidBlock, 1, LogisticsSolidBlock.LOGISTICS_STATISTICS_TABLE),
+                    'B',
+                    LogisticsPipes.LogisticsPatternCraftingPipe,
+                    'i',
+                    Items.iron_ingot);
+
+            RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.UpgradeItem, 1, 0),
                     CraftingDependency.Upgrades,
                     false,
@@ -1115,100 +939,6 @@ public class RecipeManager {
                     Items.paper,
                     's',
                     "slimeball");
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 1),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "rCr",
-                    "srs",
-                    'C',
-                    parts.getChipTear1(),
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    "slimeball");
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 2),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PsP",
-                    "rCr",
-                    "PrP",
-                    'C',
-                    parts.getChipTear1(),
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    "slimeball");
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 3),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "rCr",
-                    "PsP",
-                    'C',
-                    parts.getChipTear1(),
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    "slimeball");
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 4),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "sCr",
-                    "PrP",
-                    'C',
-                    parts.getChipTear1(),
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    "slimeball");
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 5),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "rCs",
-                    "PrP",
-                    'C',
-                    parts.getChipTear1(),
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    "slimeball");
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 6),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "rCr",
-                    "PrP",
-                    'C',
-                    parts.getChipTear1(),
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper);
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.UpgradeItem, 1, 20),
@@ -1239,6 +969,20 @@ public class RecipeManager {
                     Items.paper);
 
             RecipeManager.craftingManager.addRecipe(
+                    new ItemStack(LogisticsPipes.UpgradeItem, 1, ItemUpgrade.INSTANT_SATELLITE),
+                    CraftingDependency.Upgrades,
+                    false,
+                    "PeP",
+                    "eCe",
+                    "PeP",
+                    'C',
+                    parts.getChipTear3(),
+                    'e',
+                    Items.ender_pearl,
+                    'P',
+                    Items.paper);
+
+            RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.UpgradeItem, 1, 22),
                     CraftingDependency.Active_Liquid,
                     false,
@@ -1265,102 +1009,6 @@ public class RecipeManager {
                     Items.redstone,
                     'g',
                     "gearWood");
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 10),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "srs",
-                    "rCr",
-                    "PrP",
-                    'C',
-                    parts.getChipTear1(),
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    Items.iron_ingot);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 11),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "rCr",
-                    "srs",
-                    'C',
-                    parts.getChipTear1(),
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    Items.iron_ingot);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 12),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PsP",
-                    "rCr",
-                    "PrP",
-                    'C',
-                    parts.getChipTear1(),
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    Items.iron_ingot);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 13),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "rCr",
-                    "PsP",
-                    'C',
-                    parts.getChipTear1(),
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    Items.iron_ingot);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 14),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "sCr",
-                    "PrP",
-                    'C',
-                    parts.getChipTear1(),
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    Items.iron_ingot);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 15),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "rCs",
-                    "PrP",
-                    'C',
-                    parts.getChipTear1(),
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    Items.iron_ingot);
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.UpgradeItem, 1, 24),
@@ -1397,24 +1045,6 @@ public class RecipeManager {
                     Items.paper);
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 4, ItemUpgrade.POWER_TRANSPORTATION),
-                    CraftingDependency.Power_Distribution,
-                    false,
-                    "PRP",
-                    "CGC",
-                    "PLP",
-                    'C',
-                    parts.getChipTear1(),
-                    'R',
-                    Blocks.redstone_block,
-                    'G',
-                    Blocks.glowstone,
-                    'L',
-                    Blocks.lapis_block,
-                    'P',
-                    Items.paper);
-
-            RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.UpgradeItem, 1, ItemUpgrade.CRAFTING_MONITORING),
                     CraftingDependency.Upgrades,
                     false,
@@ -1433,20 +1063,6 @@ public class RecipeManager {
                     "dyeGreen",
                     'b',
                     "dyeYellow");
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, ItemUpgrade.OPAQUE_UPGRADE),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "RbR",
-                    "bCb",
-                    "RbR",
-                    'C',
-                    parts.getChipTear1(),
-                    'R',
-                    Items.redstone,
-                    'b',
-                    "dyeWhite");
 
             /*
              * added by Chaos234  - Date: 20150620
@@ -1467,7 +1083,7 @@ public class RecipeManager {
                     'C',
                     parts.getChipTear1(),
                     'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR_MK3));
+                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR));
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.UpgradeItem, 1, ItemUpgrade.CRAFTING_CLEANUP),
@@ -1485,7 +1101,7 @@ public class RecipeManager {
                     'C',
                     parts.getChipTear2(),
                     'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR_MK2));
+                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR));
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.UpgradeItem, 1, ItemUpgrade.CRAFTING_CLEANUP),
@@ -1520,17 +1136,7 @@ public class RecipeManager {
                     'b',
                     Items.bucket);
 
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.LogisticsFluidSupplierPipeMk1, 1),
-                    CraftingDependency.DistanceRequest,
-                    "lPl",
-                    " B ",
-                    'l',
-                    "dyeBlue",
-                    'P',
-                    LogisticsPipes.LogisticsBasicPipe,
-                    'B',
-                    Items.bucket);
+            // the fluid supplier pipe Mk1 is deprecated (see DeprecatedContent): no recipe, use the Mk2
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.LogisticsFluidSatellitePipe, 1),
@@ -1745,16 +1351,6 @@ public class RecipeManager {
                     Items.redstone);
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.LogisticsProviderPipeMk2, 1),
-                    CraftingDependency.Fast_Crafting,
-                    "U",
-                    "B",
-                    'B',
-                    LogisticsPipes.LogisticsProviderPipeMk1,
-                    'U',
-                    expand);
-
-            RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.LogisticsCraftingPipeMk1, 1),
                     CraftingDependency.Basic,
                     " r ",
@@ -1966,76 +1562,6 @@ public class RecipeManager {
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.BLANK));
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR),
-                    CraftingDependency.Active_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR),
-                    'U',
-                    expand);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR_MK2),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR),
-                    'U',
-                    micserv);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR_MK2),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR),
-                    'U',
-                    micserv);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR_MK2),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR_MK2),
-                    'U',
-                    expand);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR_MK3),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR_MK2),
-                    'U',
-                    micserv);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR_MK3),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR_MK2),
-                    'U',
-                    micserv);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ADVANCED_EXTRACTOR_MK3),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR_MK3),
-                    'U',
-                    expand);
-
-            RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.POLYMORPHIC_ITEMSINK),
                     CraftingDependency.Modular_Pipes,
                     "CGC",
@@ -2067,22 +1593,6 @@ public class RecipeManager {
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.BLANK));
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.TERMINUS),
-                    CraftingDependency.Modular_Pipes,
-                    "CGD",
-                    "rBr",
-                    'C',
-                    "dyeBlack",
-                    'D',
-                    "dyePurple",
-                    'G',
-                    packager,
-                    'r',
-                    Items.redstone,
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.BLANK));
-
-            RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.PROVIDER),
                     CraftingDependency.Modular_Pipes,
                     "CGC",
@@ -2095,16 +1605,6 @@ public class RecipeManager {
                     Items.redstone,
                     'B',
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.BLANK));
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.PROVIDER_MK2),
-                    CraftingDependency.High_Tech_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.PROVIDER),
-                    'U',
-                    expand);
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CRAFTER),
@@ -2136,32 +1636,12 @@ public class RecipeManager {
                     new ItemStack(LogisticsPipes.LogisticsParts, 1, 3));
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.MODBASEDITEMSINK),
+                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.TAG_ITEMSINK),
                     CraftingDependency.Sink_Modules,
                     "U",
                     "B",
                     'B',
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ITEMSINK),
-                    'U',
-                    expand);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.OREDICTITEMSINK),
-                    CraftingDependency.Sink_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.MODBASEDITEMSINK),
-                    'U',
-                    Items.book);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.CREATIVETABBASEDITEMSINK),
-                    CraftingDependency.Sink_Modules,
-                    "U",
-                    "B",
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.OREDICTITEMSINK),
                     'U',
                     expand);
 
@@ -2174,16 +1654,6 @@ public class RecipeManager {
                     Items.enchanted_book,
                     'B',
                     new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ITEMSINK));
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ENCHANTMENTSINK_MK2),
-                    CraftingDependency.Sink_Modules,
-                    "U",
-                    "B",
-                    'U',
-                    expand,
-                    'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ENCHANTMENTSINK));
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.LogisticsChassisPipeMk1, 1),
@@ -2240,6 +1710,8 @@ public class RecipeManager {
                     LogisticsPipes.LogisticsChassisPipeMk4,
                     'd',
                     logproc);
+
+            RecipeManager.addFluidModuleRecipes();
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.LogisticsPipeControllerItem, 1),
@@ -2379,100 +1851,6 @@ public class RecipeManager {
                     "slimeball");
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 1),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "rCr",
-                    "srs",
-                    'C',
-                    expand,
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    "slimeball");
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 2),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PsP",
-                    "rCr",
-                    "PrP",
-                    'C',
-                    expand,
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    "slimeball");
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 3),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "rCr",
-                    "PsP",
-                    'C',
-                    expand,
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    "slimeball");
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 4),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "sCr",
-                    "PrP",
-                    'C',
-                    expand,
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    "slimeball");
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 5),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "rCs",
-                    "PrP",
-                    'C',
-                    expand,
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    "slimeball");
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 6),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "rCr",
-                    "PrP",
-                    'C',
-                    expand,
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper);
-
-            RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.UpgradeItem, 1, 20),
                     CraftingDependency.Upgrades,
                     false,
@@ -2497,6 +1875,20 @@ public class RecipeManager {
                     expand,
                     'r',
                     Items.iron_ingot,
+                    'P',
+                    Items.paper);
+
+            RecipeManager.craftingManager.addRecipe(
+                    new ItemStack(LogisticsPipes.UpgradeItem, 1, ItemUpgrade.INSTANT_SATELLITE),
+                    CraftingDependency.Upgrades,
+                    false,
+                    "PeP",
+                    "eCe",
+                    "PeP",
+                    'C',
+                    expand,
+                    'e',
+                    Items.ender_pearl,
                     'P',
                     Items.paper);
 
@@ -2527,102 +1919,6 @@ public class RecipeManager {
                     Items.redstone,
                     'g',
                     "plankWood");
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 10),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "srs",
-                    "rCr",
-                    "PrP",
-                    'C',
-                    expand,
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    Items.iron_ingot);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 11),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "rCr",
-                    "srs",
-                    'C',
-                    expand,
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    Items.iron_ingot);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 12),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PsP",
-                    "rCr",
-                    "PrP",
-                    'C',
-                    expand,
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    Items.iron_ingot);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 13),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "rCr",
-                    "PsP",
-                    'C',
-                    expand,
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    Items.iron_ingot);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 14),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "sCr",
-                    "PrP",
-                    'C',
-                    expand,
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    Items.iron_ingot);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, 15),
-                    CraftingDependency.Upgrades,
-                    false,
-                    "PrP",
-                    "rCs",
-                    "PrP",
-                    'C',
-                    expand,
-                    'r',
-                    Items.redstone,
-                    'P',
-                    Items.paper,
-                    's',
-                    Items.iron_ingot);
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.UpgradeItem, 1, 24),
@@ -2659,22 +1955,6 @@ public class RecipeManager {
                     Items.paper);
 
             RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 4, ItemUpgrade.POWER_TRANSPORTATION),
-                    CraftingDependency.Power_Distribution,
-                    false,
-                    "PGP",
-                    "RCR",
-                    "PRP",
-                    'C',
-                    expand,
-                    'R',
-                    lense,
-                    'G',
-                    Blocks.glowstone,
-                    'P',
-                    Items.paper);
-
-            RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.UpgradeItem, 1, ItemUpgrade.CRAFTING_MONITORING),
                     CraftingDependency.Upgrades,
                     false,
@@ -2693,18 +1973,6 @@ public class RecipeManager {
                     new ItemStack(LogisticsPipes.LogisticsCraftingPipeMk2, 1, 0),
                     'R',
                     Items.redstone);
-
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.UpgradeItem, 1, ItemUpgrade.OPAQUE_UPGRADE),
-                    CraftingDependency.Upgrades,
-                    false,
-                    " b ",
-                    "bIb",
-                    " b ",
-                    'b',
-                    "dyeWhite",
-                    'I',
-                    Items.iron_ingot);
 
             /*
              * added by Chaos234  - Date: 20150620
@@ -2725,7 +1993,7 @@ public class RecipeManager {
                     'C',
                     micserv,
                     'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR_MK3));
+                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR));
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.UpgradeItem, 1, ItemUpgrade.CRAFTING_CLEANUP),
@@ -2743,7 +2011,7 @@ public class RecipeManager {
                     'C',
                     micserv,
                     'B',
-                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR_MK2));
+                    new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR));
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.UpgradeItem, 1, ItemUpgrade.CRAFTING_CLEANUP),
@@ -2776,17 +2044,7 @@ public class RecipeManager {
                     'P',
                     pipe);
 
-            RecipeManager.craftingManager.addRecipe(
-                    new ItemStack(LogisticsPipes.LogisticsFluidSupplierPipeMk1, 1),
-                    CraftingDependency.DistanceRequest,
-                    "lPl",
-                    " b ",
-                    'l',
-                    "dyeBlue",
-                    'P',
-                    pipe,
-                    'b',
-                    Items.bucket);
+            // the fluid supplier pipe Mk1 is deprecated (see DeprecatedContent): no recipe, use the Mk2
 
             RecipeManager.craftingManager.addRecipe(
                     new ItemStack(LogisticsPipes.LogisticsFluidSatellitePipe, 1),
@@ -2873,7 +2131,66 @@ public class RecipeManager {
                     capsler);
         }
 
+        loadPatternCraftingConversionRecipes();
+        loadRequestTableRecipes();
+        RecipeManager.craftingManager.addRecipe(new FrequencyCardLinkRecipe());
+        RecipeManager.craftingManager.addRecipe(new ModuleMigrationRecipe());
+
+        // the old sided and combined sneaky upgrades craft into the sneaky upgrade, its faces are set in the window
+        for (int old : new int[] { ItemUpgrade.SNEAKY_DOWN, ItemUpgrade.SNEAKY_NORTH, ItemUpgrade.SNEAKY_SOUTH,
+                ItemUpgrade.SNEAKY_EAST, ItemUpgrade.SNEAKY_WEST, ItemUpgrade.SNEAKY_COMBINATION }) {
+            RecipeManager.craftingManager.addShapelessRecipe(
+                    new ItemStack(LogisticsPipes.UpgradeItem, 1, ItemUpgrade.SNEAKY),
+                    CraftingDependency.Upgrades,
+                    new ItemStack(LogisticsPipes.UpgradeItem, 1, old));
+        }
+
+        // the priority upgrade
+        ItemStack priorityUpgrade = new ItemStack(LogisticsPipes.UpgradeItem, 1, ItemUpgrade.PRIORITY);
+        if (LogisticsPipes.isGTNH) {
+            GregTechConversionRecipes.addPriorityUpgrade(priorityUpgrade);
+        } else {
+            RecipeManager.craftingManager.addShapelessRecipe(
+                    priorityUpgrade,
+                    CraftingDependency.Upgrades,
+                    parts.getChipTear1(),
+                    new ItemStack(Items.comparator, 1),
+                    new ItemStack(Items.paper, 1));
+        }
+
+        // the extractor pipe: a basic pipe with an extractor module built in
+        ItemStack extractorPipe = new ItemStack(LogisticsPipes.LogisticsExtractorPipe, 1);
+        ItemStack extractorModule = new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.EXTRACTOR);
+        if (LogisticsPipes.isGTNH) {
+            GregTechConversionRecipes
+                    .addExtractorPipe(new ItemStack(LogisticsPipes.LogisticsBasicPipe, 1), extractorModule, extractorPipe);
+        } else {
+            RecipeManager.craftingManager.addShapelessRecipe(
+                    extractorPipe,
+                    CraftingDependency.Basic,
+                    new ItemStack(LogisticsPipes.LogisticsBasicPipe, 1),
+                    extractorModule);
+        }
+
+        if (LogisticsPipes.isGTNH) {
+            loadFluidModuleAssemblerRecipes();
+            GregTechConversionRecipes.addInvSysConnector(
+                    new ItemStack(LogisticsPipes.LogisticsBasicPipe, 2),
+                    new ItemStack(LogisticsPipes.LogisticsInvSysConPipe, 2));
+            GregTechConversionRecipes.addFrequencyCard(
+                    new ItemStack(LogisticsPipes.ModuleItem, 2, ItemModule.BLANK),
+                    new ItemStack(LogisticsPipes.LogisticsItemCard, 2, LogisticsItemCard.FREQ_CARD));
+        }
+
         for (int moduleId : LogisticsPipes.ModuleItem.getRegisteredModulesIDs()) {
+            if (isCrafterModule(moduleId)) {
+                // A lone crafter module converts into a pattern; a reset recipe would match the same grid.
+                continue;
+            }
+            if (ModuleMigration.isLegacy(moduleId)) {
+                // a lone merged module converts into the module that replaces it, see ModuleMigrationRecipe
+                continue;
+            }
             RecipeManager.craftingManager.addShapelessResetRecipe(LogisticsPipes.ModuleItem, moduleId);
         }
 
@@ -2885,5 +2202,145 @@ public class RecipeManager {
         //            RecipeManager.craftingManager.addShapelessResetRecipe(LogisticsPipes.LogisticsRemoteOrderer, i);
         //        }
         //        RecipeManager.craftingManager.addShapelessResetRecipe(LogisticsPipes.LogisticsRemoteOrderer, 0);
+    }
+
+    /**
+     * Converts legacy crafting pipes, satellites, crafting tables and crafter modules into their pattern crafting
+     * counterparts. With GregTech the pipes and tables convert in the assembler (programmed circuit 18), since a lone
+     * pipe in the crafting grid clashes with other recipes.
+     */
+    private static void loadPatternCraftingConversionRecipes() {
+        for (Item craftingPipe : new Item[] { LogisticsPipes.LogisticsCraftingPipeMk1,
+                LogisticsPipes.LogisticsCraftingPipeMk2, LogisticsPipes.LogisticsCraftingPipeMk3 }) {
+            addConversionRecipe(
+                    new ItemStack(craftingPipe, 1),
+                    new ItemStack(LogisticsPipes.LogisticsPatternCraftingPipe, 1));
+        }
+
+        addConversionRecipe(
+                new ItemStack(LogisticsPipes.LogisticsSatellitePipe, 1),
+                new ItemStack(LogisticsPipes.LogisticsPatternSatellitePipe, 1));
+        addConversionRecipe(
+                new ItemStack(LogisticsPipes.LogisticsFluidSatellitePipe, 1),
+                new ItemStack(LogisticsPipes.LogisticsPatternFluidSatellitePipe, 1));
+
+        for (int craftingTable : new int[] { LogisticsSolidBlock.LOGISTICS_AUTOCRAFTING_TABLE,
+                LogisticsSolidBlock.LOGISTICS_FUZZYCRAFTING_TABLE }) {
+            addConversionRecipe(
+                    new ItemStack(LogisticsPipes.LogisticsSolidBlock, 1, craftingTable),
+                    new ItemStack(
+                            LogisticsPipes.LogisticsSolidBlock,
+                            1,
+                            LogisticsSolidBlock.LOGISTICS_PATTERN_CRAFTING_TABLE));
+        }
+
+        for (int crafterModule : new int[] { ItemModule.CRAFTER, ItemModule.CRAFTER_MK2, ItemModule.CRAFTER_MK3 }) {
+            RecipeManager.craftingManager.addShapelessRecipe(
+                    new ItemStack(LogisticsPipes.LogisticsPattern, 1),
+                    CraftingDependency.Fast_Crafting,
+                    new ItemStack(LogisticsPipes.ModuleItem, 1, crafterModule));
+        }
+    }
+
+    private static void addConversionRecipe(ItemStack input, ItemStack output) {
+        if (LogisticsPipes.isGregTech) {
+            GregTechConversionRecipes.addAssemblerConversion(input, output);
+        } else {
+            RecipeManager.craftingManager.addShapelessRecipe(output, CraftingDependency.Fast_Crafting, input);
+        }
+    }
+
+    /**
+     * The request table Mk2 is the request table with a fluid request pipe built in: it requests fluids too. With
+     * GregTech the two go into the assembler, like the other pipes of the pack.
+     */
+    private static void loadRequestTableRecipes() {
+        ItemStack table = new ItemStack(LogisticsPipes.logisticsRequestTableMk2, 1);
+        if (LogisticsPipes.isGregTech) {
+            GregTechConversionRecipes.addRequestTableMk2(
+                    new ItemStack(LogisticsPipes.logisticsRequestTable, 1),
+                    new ItemStack(LogisticsPipes.LogisticsFluidRequestPipe, 1),
+                    table);
+        } else {
+            RecipeManager.craftingManager.addShapelessRecipe(
+                    table,
+                    CraftingDependency.Fast_Crafting,
+                    LogisticsPipes.logisticsRequestTable,
+                    LogisticsPipes.LogisticsFluidRequestPipe);
+        }
+        loadRequestTableUpgradeRecipes();
+    }
+
+    // each storage upgrade of the request table and the part that tells it apart in its recipe
+    private static final Object[][] REQUEST_TABLE_UPGRADE_PARTS = {
+            { ItemUpgrade.REQUEST_TABLE_ITEM_INVENTORY, Blocks.chest },
+            { ItemUpgrade.REQUEST_TABLE_ITEM_STACK, Blocks.hopper },
+            { ItemUpgrade.REQUEST_TABLE_FLUID_INVENTORY, Items.bucket },
+            { ItemUpgrade.REQUEST_TABLE_FLUID_CAPACITY, Items.cauldron } };
+
+    /**
+     * The storage upgrades of the request table: a circuit, the part and paper, like the other upgrades. With GregTech
+     * in the assembler at MV, the tier of the table itself.
+     */
+    private static void loadRequestTableUpgradeRecipes() {
+        for (Object[] upgrade : REQUEST_TABLE_UPGRADE_PARTS) {
+            ItemStack output = new ItemStack(LogisticsPipes.UpgradeItem, 1, (Integer) upgrade[0]);
+            ItemStack part = upgrade[1] instanceof Block block ? new ItemStack(block, 1) : new ItemStack((Item) upgrade[1], 1);
+            if (LogisticsPipes.isGregTech) {
+                GregTechConversionRecipes.addRequestTableUpgrade(part, output);
+            } else {
+                RecipeManager.craftingManager.addShapelessRecipe(
+                        output,
+                        CraftingDependency.Upgrades,
+                        part,
+                        Items.redstone,
+                        Items.gold_ingot,
+                        Items.paper);
+            }
+        }
+    }
+
+    private static boolean isCrafterModule(int moduleId) {
+        return moduleId == ItemModule.CRAFTER || moduleId == ItemModule.CRAFTER_MK2
+                || moduleId == ItemModule.CRAFTER_MK3;
+    }
+
+    // each fluid module and the item module it is made of
+    private static final int[][] FLUID_MODULE_SOURCES = { { ItemModule.FLUID_SINK, ItemModule.ITEMSINK },
+            { ItemModule.FLUID_EXTRACTOR, ItemModule.EXTRACTOR }, { ItemModule.FLUID_PROVIDER, ItemModule.PROVIDER },
+            { ItemModule.FLUID_SUPPLIER, ItemModule.ACTIVE_SUPPLIER },
+            // the container sink is a fluid sink that opens containers itself
+            { ItemModule.FLUID_CONTAINER_SINK, ItemModule.FLUID_SINK } };
+
+    /**
+     * The pack sets the recipes of the mod itself and doesn't know the fluid modules, so they get assembler recipes here
+     * that follow the fluid pipes of the pack.
+     */
+    private static void loadFluidModuleAssemblerRecipes() {
+        for (int[] module : FLUID_MODULE_SOURCES) {
+            GregTechConversionRecipes.addFluidModule(
+                    new ItemStack(LogisticsPipes.ModuleItem, 2, module[1]),
+                    new ItemStack(LogisticsPipes.ModuleItem, 2, module[0]));
+        }
+        GregTechConversionRecipes.addFluidContainerSupplier(
+                new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ACTIVE_SUPPLIER),
+                new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.FLUID_SUPPLIER),
+                new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.FLUID_CONTAINER_SUPPLIER));
+    }
+
+    private static void addFluidModuleRecipes() {
+        for (int[] module : FLUID_MODULE_SOURCES) {
+            RecipeManager.craftingManager.addShapelessRecipe(
+                    new ItemStack(LogisticsPipes.ModuleItem, 1, module[0]),
+                    CraftingDependency.Modular_Pipes,
+                    new ItemStack(LogisticsPipes.ModuleItem, 1, module[1]),
+                    Items.bucket);
+        }
+        // the fluid container supplier requests like the active supplier and fills like the fluid supplier
+        RecipeManager.craftingManager.addShapelessRecipe(
+                new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.FLUID_CONTAINER_SUPPLIER),
+                CraftingDependency.Modular_Pipes,
+                new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.ACTIVE_SUPPLIER),
+                new ItemStack(LogisticsPipes.ModuleItem, 1, ItemModule.FLUID_SUPPLIER));
     }
 }
