@@ -11,6 +11,9 @@ import net.minecraft.util.IIcon;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
+import logisticspipes.api.IMUICompatibleModule;
+import logisticspipes.gui.modularUI.LogisticsModularUI;
+import logisticspipes.gui.modularUI.dynamicModules.ModuleBeeAnalyzerMuiDynamic;
 import logisticspipes.interfaces.IClientInformationProvider;
 import logisticspipes.interfaces.IInventoryUtil;
 import logisticspipes.interfaces.IModuleWatchReciver;
@@ -23,10 +26,12 @@ import logisticspipes.network.abstractguis.ModuleInHandGuiProvider;
 import logisticspipes.network.guis.module.inhand.ApiaristAnalyserModuleInHand;
 import logisticspipes.network.guis.module.inpipe.ApiaristAnalyzerModuleSlot;
 import logisticspipes.network.packets.module.ApiaristAnalyserMode;
-import logisticspipes.pipes.PipeLogisticsChassi.ChassiTargetInformation;
 import logisticspipes.pipes.basic.CoreRoutedPipe.ItemSendMode;
+import logisticspipes.pipes.modulehost.ModuleSlotTargetInformation;
 import logisticspipes.proxy.MainProxy;
 import logisticspipes.proxy.SimpleServiceLocator;
+import logisticspipes.routing.astar.CategoryInterests;
+import logisticspipes.routing.astar.ItemCategory;
 import logisticspipes.utils.PlayerCollectionList;
 import logisticspipes.utils.SinkReply;
 import logisticspipes.utils.SinkReply.FixedPriority;
@@ -34,7 +39,9 @@ import logisticspipes.utils.item.ItemIdentifier;
 import logisticspipes.utils.tuples.Pair;
 
 public class ModuleApiaristAnalyser extends LogisticsGuiModule
-        implements IClientInformationProvider, IModuleWatchReciver {
+        implements IClientInformationProvider, IModuleWatchReciver, IMUICompatibleModule {
+
+    private static final CategoryInterests INTERESTS = CategoryInterests.flag(ItemCategory.BEE);
 
     private final int ticksToAction = 100;
     private int currentTick = 0;
@@ -67,7 +74,7 @@ public class ModuleApiaristAnalyser extends LogisticsGuiModule
                 false,
                 3,
                 0,
-                new ChassiTargetInformation(getPositionInt()));
+                new ModuleSlotTargetInformation(getPositionInt()));
     }
 
     @Override
@@ -124,7 +131,15 @@ public class ModuleApiaristAnalyser extends LogisticsGuiModule
 
     @Override
     public boolean hasGenericInterests() {
-        return true;
+        return false;
+    }
+
+    /**
+     * Only bees are offered, instead of every item.
+     */
+    @Override
+    public CategoryInterests getCategoryInterests() {
+        return INTERESTS;
     }
 
     @Override
@@ -145,6 +160,14 @@ public class ModuleApiaristAnalyser extends LogisticsGuiModule
     @Override
     public boolean recievePassive() {
         return true;
+    }
+
+    public void setExtractMode(boolean isOn) {
+        extractMode = isOn;
+    }
+
+    public boolean getExtractModeBool() {
+        return extractMode;
     }
 
     public void setExtractMode(int mode) {
@@ -214,4 +237,20 @@ public class ModuleApiaristAnalyser extends LogisticsGuiModule
     protected ModuleInHandGuiProvider getInHandGuiProvider() {
         return NewGuiHandler.getGui(ApiaristAnalyserModuleInHand.class);
     }
+
+    @Override
+    public LogisticsModularUI getHandGui() {
+        return new ModuleBeeAnalyzerMuiDynamic(this);
+    }
+
+    @Override
+    public LogisticsModularUI getPipeGui() {
+        return new ModuleBeeAnalyzerMuiDynamic(this);
+    }
+
+    @Override
+    public LogisticsModularUI getPipeGui(String prefix) {
+        return new ModuleBeeAnalyzerMuiDynamic(this, prefix);
+    }
+
 }

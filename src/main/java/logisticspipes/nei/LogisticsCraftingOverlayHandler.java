@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Objects;
 
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.item.ItemStack;
@@ -24,10 +25,14 @@ import logisticspipes.utils.gui.LogisticsBaseGuiScreen;
 
 public class LogisticsCraftingOverlayHandler implements IOverlayHandler {
 
+    public LogisticsCraftingOverlayHandler() {}
+
+    public static final LogisticsCraftingOverlayHandler INSTANCE = new LogisticsCraftingOverlayHandler();
+
     @Override
     public void overlayRecipe(GuiContainer firstGui, IRecipeHandler recipe, int recipeIndex, boolean shift) {
 
-        TileEntity tile;
+        TileEntity tile = null;
         LogisticsBaseGuiScreen gui;
         if (firstGui instanceof GuiLogisticsCraftingTable) {
             tile = ((GuiLogisticsCraftingTable) firstGui)._crafter;
@@ -52,27 +57,25 @@ public class LogisticsCraftingOverlayHandler implements IOverlayHandler {
                         .sendChatMessage("Internal Error. This button is broken.");
                 return;
             }
-            if (slot < 9) {
-                stack[slot] = ps.items[0];
-                List<ItemStack> list = new ArrayList<>(Arrays.asList(ps.items));
-                Iterator<ItemStack> iter = list.iterator();
-                while (iter.hasNext()) {
-                    ItemStack wildCardCheckStack = iter.next();
-                    if (wildCardCheckStack.getItemDamage() == OreDictionary.WILDCARD_VALUE) {
-                        iter.remove();
-                        wildCardCheckStack.getItem().getSubItems(
-                                wildCardCheckStack.getItem(),
-                                wildCardCheckStack.getItem().getCreativeTab(),
-                                list);
-                        iter = list.iterator();
-                    }
+            stack[slot] = ps.items[0];
+            List<ItemStack> list = new ArrayList<>(Arrays.asList(ps.items));
+            Iterator<ItemStack> iter = list.iterator();
+            while (iter.hasNext()) {
+                ItemStack wildCardCheckStack = iter.next();
+                if (wildCardCheckStack.getItemDamage() == OreDictionary.WILDCARD_VALUE) {
+                    iter.remove();
+                    Objects.requireNonNull(wildCardCheckStack.getItem()).getSubItems(
+                            wildCardCheckStack.getItem(),
+                            wildCardCheckStack.getItem().getCreativeTab(),
+                            list);
+                    iter = list.iterator();
                 }
-                stacks[slot] = list.toArray(new ItemStack[0]);
-                if (stacks[slot].length > 1) {
-                    hasCanidates = true;
-                } else if (stacks[slot].length == 1) {
-                    stack[slot] = stacks[slot][0];
-                }
+            }
+            stacks[slot] = list.toArray(new ItemStack[0]);
+            if (stacks[slot].length > 1) {
+                hasCanidates = true;
+            } else if (stacks[slot].length == 1) {
+                stack[slot] = stacks[slot][0];
             }
         }
         if (hasCanidates) {
