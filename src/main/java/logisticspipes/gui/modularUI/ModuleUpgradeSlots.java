@@ -23,6 +23,7 @@ import logisticspipes.compat.ModularUIHelper;
 import logisticspipes.modules.abstractmodules.LogisticsModule;
 import logisticspipes.pipes.upgrades.IPipeUpgrade;
 import logisticspipes.pipes.upgrades.ModuleUpgradeManager;
+import logisticspipes.pipes.upgrades.UpgradeManager;
 
 /**
  * The upgrade slots of one module, a column of {@link ModuleUpgradeManager#SLOTS}: in the chassis GUI next to each
@@ -102,6 +103,47 @@ public final class ModuleUpgradeSlots {
             column.child(
                     new ItemSlot().syncHandler(handler)
                             .background(UITexture.fullImage(PipeGuiFactory.UpgradeSlotTexture)));
+        }
+        return column;
+    }
+
+    /**
+     * The first {@link UpgradeManager#getUsableSlots()} upgrade slots of a pipe without a module host, one upgrade in
+     * each, in the same look as a module's column.
+     *
+     * @param onChange run on the server after an upgrade was put in or taken out, may be null
+     */
+    public static ParentWidget<?> pipeColumn(PanelSyncManager syncManager, String name, UpgradeManager upgrades,
+            Runnable onChange) {
+        syncManager.registerSlotGroup(new SlotGroup(name, 1, 100, true));
+        int slots = Math.min(upgrades.getUsableSlots(), ModuleUpgradeManager.SLOTS);
+        Flow column = new Flow(GuiAxis.Y).width(WIDTH).height(HEIGHT);
+        InvWrapper inventory = new InvWrapper(upgrades.getInv());
+        for (int i = 0; i < slots; i++) {
+            final int index = i;
+            ModularSlot slot = new ModularSlot(inventory, index) {
+
+                @Override
+                public int getItemStackLimit(ItemStack stack) {
+                    return 1;
+                }
+
+                @Override
+                public int getSlotStackLimit() {
+                    return 1;
+                }
+            }.filter(stack -> upgrades.isUpgradeAllowed(index, stack)).slotGroup(name)
+                    .changeListener((newItem, onlyAmountChanged, client, init) -> {
+                        if (client || init) {
+                            return;
+                        }
+                        // the inventory wrapper doesn't tell the manager, so the upgrade effects are counted here
+                        upgrades.InventoryChanged(upgrades.getInv());
+                        if (onChange != null) {
+                            onChange.run();
+                        }
+                    });
+            column.child(new ItemSlot().slot(slot).background(UITexture.fullImage(PipeGuiFactory.UpgradeSlotTexture)));
         }
         return column;
     }

@@ -1,6 +1,7 @@
 package logisticspipes.crafting.pattern;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import net.minecraft.item.ItemStack;
@@ -30,8 +31,17 @@ public abstract class AbstractPattern {
     private static final String BYPRODUCT_SATELLITE_TARGET_UUIDS_TAG = "patternByproductSatelliteTargetUuids";
     private static final String FLUID_BYPRODUCT_SATELLITE_TARGETS_TAG = "patternFluidByproductSatelliteTargets";
     private static final String FLUID_BYPRODUCT_SATELLITE_TARGET_UUIDS_TAG = "patternFluidByproductSatelliteTargetUuids";
-    private static final String ORE_DICT_SUBSTITUTION_TAG = "patternOreDictSubstitution";
-    private static final String IGNORE_NBT_TAG = "patternIgnoreNbt";
+    // the flags for all ingredients of older patterns, converted to per ingredient settings on load
+    private static final String LEGACY_ORE_DICT_SUBSTITUTION_TAG = "patternOreDictSubstitution";
+    private static final String LEGACY_IGNORE_NBT_TAG = "patternIgnoreNbt";
+    // per item ingredient: the ore dictionary name it takes (slot -> name), and a mask of the ones that ignore NBT
+    private static final String INGREDIENT_ORE_NAMES_TAG = "patternIngredientOreNames";
+    private static final String INGREDIENT_IGNORE_NBT_TAG = "patternIngredientIgnoreNbt";
+    // per input slot: the other ingredients the imported recipe takes there, each with the amount it takes (slot ->
+    // list of stacks). Like the AE pattern terminal, one of them is picked with shift + scroll
+    private static final String INGREDIENT_ALTERNATIVES_TAG = "patternIngredientAlternatives";
+    /** At most this many alternatives are kept per input slot. */
+    public static final int MAX_ALTERNATIVES = 16;
 
     private final ItemStack patternStack;
 
@@ -116,6 +126,11 @@ public abstract class AbstractPattern {
             setSatelliteIdForInputSlot(i, 0);
             setFluidSatelliteIdForInputSlot(i, 0);
         }
+        if (patternStack != null && patternStack.hasTagCompound()) {
+            patternStack.getTagCompound().removeTag(INGREDIENT_ORE_NAMES_TAG);
+            patternStack.getTagCompound().removeTag(INGREDIENT_IGNORE_NBT_TAG);
+            patternStack.getTagCompound().removeTag(INGREDIENT_ALTERNATIVES_TAG);
+        }
         for (int i = 0; i < getResultSlotCount(); i++) {
             setByproductSatelliteIdForOutputSlot(i, 0);
             setFluidByproductSatelliteIdForOutputSlot(i, 0);
@@ -144,6 +159,23 @@ public abstract class AbstractPattern {
                 setPatternStackInSlot(i, copy);
             }
         }
+        for (int slot = 0; slot < getIngredientSlotCount(); slot++) {
+            List<IPatternStack> alternatives = getAlternativesForInputSlot(slot);
+            if (alternatives.isEmpty()) {
+                continue;
+            }
+            List<IPatternStack> scaled = new ArrayList<>();
+            for (IPatternStack alternative : alternatives) {
+                if ((long) alternative.getAmount() * factor > Integer.MAX_VALUE) {
+                    scaled = null;
+                    break;
+                }
+                IPatternStack copy = alternative.copy();
+                copy.addAmount(alternative.getAmount() * (factor - 1));
+                scaled.add(copy);
+            }
+            setAlternativesForInputSlot(slot, scaled);
+        }
     }
 
     public ItemStack getStackInSlot(int slot) {
@@ -159,7 +191,11 @@ public abstract class AbstractPattern {
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound tag = list.getCompoundTagAt(i);
             if (tag.getInteger("slot") == slot) {
-                return IPatternStack.readFromNBT(tag);
+                IPatternStack stack = IPatternStack.readFromNBT(tag);
+                if (stack instanceof PatternItemStack item && slot < getIngredientSlotCount()) {
+                    item.withSubstitution(getOreNameForInputSlot(slot), isIgnoreNbtForInputSlot(slot));
+                }
+                return stack;
             }
         }
         return null;
@@ -172,6 +208,15 @@ public abstract class AbstractPattern {
     public void setPatternStackInSlot(int slot, IPatternStack stack) {
         if (patternStack == null || slot < 0 || slot >= getItemSlotCount()) {
             return;
+        }
+        if (slot < getIngredientSlotCount() && !sameItem(getPatternStackInSlot(slot), stack)) {
+            // another ingredient: what the old one could be substituted by doesn't fit it
+            setOreNameForInputSlot(slot, null);
+            setIgnoreNbtForInputSlot(slot, false);
+        }
+        if (slot < getIngredientSlotCount() && indexOfAlternative(getAlternativesForInputSlot(slot), stack) < 0) {
+            // not one of the recipe's choices any more
+            setAlternativesForInputSlot(slot, null);
         }
         NBTTagCompound root = getOrCreateTag(patternStack);
         NBTTagList oldList = root.getTagList(ITEMS_TAG, 10);
@@ -195,46 +240,194 @@ public abstract class AbstractPattern {
         }
     }
 
-    /**
-     * Returns whether item ingredients may be substituted by matching OreDict entries while the request tree is built.
-     */
-    public boolean isOreDictSubstitutionEnabled() {
-        return getBooleanTag(ORE_DICT_SUBSTITUTION_TAG);
+    private static boolean sameItem(IPatternStack a, IPatternStack b) {
+        ItemIdentifierStack itemA = PatternStackHelper.asSolidStack(a);
+        ItemIdentifierStack itemB = PatternStackHelper.asSolidStack(b);
+        return itemA != null && itemB != null && itemA.getItem().equals(itemB.getItem());
     }
 
     /**
-     * Stores whether request-tree ingredient resources should allow OreDict substitutions for this pattern.
+     * @return the ore dictionary name the item ingredient in that input slot takes any item of, null if only the item
+     *         itself
      */
-    public void setOreDictSubstitutionEnabled(boolean enabled) {
-        setBooleanTag(ORE_DICT_SUBSTITUTION_TAG, enabled);
+    public String getOreNameForInputSlot(int slot) {
+        if (patternStack == null || !patternStack.hasTagCompound()) {
+            return null;
+        }
+        NBTTagCompound names = patternStack.getTagCompound().getCompoundTag(INGREDIENT_ORE_NAMES_TAG);
+        String name = names.getString(Integer.toString(slot));
+        return name.isEmpty() ? null : name;
+    }
+
+    public void setOreNameForInputSlot(int slot, String oreName) {
+        if (patternStack == null || slot < 0 || slot >= getIngredientSlotCount()) {
+            return;
+        }
+        NBTTagCompound root = getOrCreateTag(patternStack);
+        NBTTagCompound names = root.getCompoundTag(INGREDIENT_ORE_NAMES_TAG);
+        if (oreName == null || oreName.isEmpty()) {
+            names.removeTag(Integer.toString(slot));
+        } else {
+            names.setString(Integer.toString(slot), oreName);
+        }
+        if (names.hasNoTags()) {
+            root.removeTag(INGREDIENT_ORE_NAMES_TAG);
+        } else {
+            root.setTag(INGREDIENT_ORE_NAMES_TAG, names);
+        }
     }
 
     /**
-     * Toggles OreDict substitution for all item ingredients in this pattern.
+     * @return whether the item ingredient in that input slot takes the same item with any NBT
      */
-    public void toggleOreDictSubstitution() {
-        setOreDictSubstitutionEnabled(!isOreDictSubstitutionEnabled());
+    public boolean isIgnoreNbtForInputSlot(int slot) {
+        return patternStack != null && patternStack.hasTagCompound()
+                && slot >= 0
+                && slot < 32
+                && (patternStack.getTagCompound().getInteger(INGREDIENT_IGNORE_NBT_TAG) & (1 << slot)) != 0;
+    }
+
+    public void setIgnoreNbtForInputSlot(int slot, boolean ignoreNbt) {
+        if (patternStack == null || slot < 0 || slot >= getIngredientSlotCount() || slot >= 32) {
+            return;
+        }
+        NBTTagCompound root = getOrCreateTag(patternStack);
+        int mask = root.getInteger(INGREDIENT_IGNORE_NBT_TAG);
+        mask = ignoreNbt ? mask | 1 << slot : mask & ~(1 << slot);
+        if (mask == 0) {
+            root.removeTag(INGREDIENT_IGNORE_NBT_TAG);
+        } else {
+            root.setInteger(INGREDIENT_IGNORE_NBT_TAG, mask);
+        }
     }
 
     /**
-     * Returns whether item ingredient request resources should ignore NBT differences.
+     * @return the ingredients the imported recipe takes in that input slot, the one in the slot among them; empty if
+     *         the recipe takes only one
      */
-    public boolean isIgnoreNbtEnabled() {
-        return getBooleanTag(IGNORE_NBT_TAG);
+    public List<IPatternStack> getAlternativesForInputSlot(int slot) {
+        if (patternStack == null || !patternStack.hasTagCompound()) {
+            return Collections.emptyList();
+        }
+        NBTTagCompound all = patternStack.getTagCompound().getCompoundTag(INGREDIENT_ALTERNATIVES_TAG);
+        NBTTagList list = all.getTagList(Integer.toString(slot), 10);
+        List<IPatternStack> alternatives = new ArrayList<>(list.tagCount());
+        for (int i = 0; i < list.tagCount(); i++) {
+            IPatternStack stack = IPatternStack.readFromNBT(list.getCompoundTagAt(i));
+            if (stack != null) {
+                alternatives.add(stack);
+            }
+        }
+        return alternatives;
     }
 
     /**
-     * Stores whether request-tree ingredient resources should ignore NBT for this pattern.
+     * @param alternatives null or fewer than two to keep none
      */
-    public void setIgnoreNbtEnabled(boolean enabled) {
-        setBooleanTag(IGNORE_NBT_TAG, enabled);
+    public void setAlternativesForInputSlot(int slot, List<IPatternStack> alternatives) {
+        if (patternStack == null || slot < 0 || slot >= getIngredientSlotCount()) {
+            return;
+        }
+        NBTTagCompound root = getOrCreateTag(patternStack);
+        NBTTagCompound all = root.getCompoundTag(INGREDIENT_ALTERNATIVES_TAG);
+        if (alternatives == null || alternatives.size() < 2) {
+            all.removeTag(Integer.toString(slot));
+        } else {
+            NBTTagList list = new NBTTagList();
+            for (int i = 0; i < alternatives.size() && i < MAX_ALTERNATIVES; i++) {
+                NBTTagCompound tag = new NBTTagCompound();
+                alternatives.get(i).writeToNBT(tag);
+                list.appendTag(tag);
+            }
+            all.setTag(Integer.toString(slot), list);
+        }
+        if (all.hasNoTags()) {
+            root.removeTag(INGREDIENT_ALTERNATIVES_TAG);
+        } else {
+            root.setTag(INGREDIENT_ALTERNATIVES_TAG, all);
+        }
     }
 
     /**
-     * Toggles NBT-insensitive ingredient matching for this pattern.
+     * Puts the next (or previous) of the recipe's alternatives into that input slot, with the amount the recipe takes
+     * of it.
+     *
+     * @return whether the slot changed
      */
-    public void toggleIgnoreNbt() {
-        setIgnoreNbtEnabled(!isIgnoreNbtEnabled());
+    public boolean cycleAlternative(int slot, int direction) {
+        List<IPatternStack> alternatives = getAlternativesForInputSlot(slot);
+        if (alternatives.size() < 2) {
+            return false;
+        }
+        int index = indexOfAlternative(alternatives, getPatternStackInSlot(slot));
+        int next = index < 0 ? 0 : Math.floorMod(index + Integer.signum(direction), alternatives.size());
+        setPatternStackInSlot(slot, alternatives.get(next).copy());
+        return true;
+    }
+
+    /**
+     * @return where the item or fluid of that stack is among the alternatives, whatever its amount; -1 if not there
+     */
+    public static int indexOfAlternative(List<IPatternStack> alternatives, IPatternStack stack) {
+        if (stack == null) {
+            return -1;
+        }
+        for (int i = 0; i < alternatives.size(); i++) {
+            IPatternStack alternative = alternatives.get(i);
+            ItemIdentifierStack item = PatternStackHelper.asSolidStack(alternative);
+            if (item != null ? sameItem(alternative, stack)
+                    : PatternStackHelper.asFluid(alternative) != null
+                            && PatternStackHelper.asFluid(alternative).equals(PatternStackHelper.asFluid(stack))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * @return whether any item ingredient may be substituted by another item
+     */
+    public boolean hasIngredientSubstitutions() {
+        for (int slot = 0; slot < getIngredientSlotCount(); slot++) {
+            if (getOreNameForInputSlot(slot) != null || isIgnoreNbtForInputSlot(slot)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Older patterns had one OreDict and one ignore NBT flag for all ingredients. They become the settings of every
+     * item ingredient: its first ore dictionary name (as the old flag took any name the item has, that is the closest)
+     * and ignoring NBT.
+     */
+    void convertLegacySubstitutionFlags() {
+        if (patternStack == null || !patternStack.hasTagCompound()) {
+            return;
+        }
+        NBTTagCompound root = patternStack.getTagCompound();
+        boolean oreDict = root.getBoolean(LEGACY_ORE_DICT_SUBSTITUTION_TAG);
+        boolean ignoreNbt = root.getBoolean(LEGACY_IGNORE_NBT_TAG);
+        if (!root.hasKey(LEGACY_ORE_DICT_SUBSTITUTION_TAG) && !root.hasKey(LEGACY_IGNORE_NBT_TAG)) {
+            return;
+        }
+        root.removeTag(LEGACY_ORE_DICT_SUBSTITUTION_TAG);
+        root.removeTag(LEGACY_IGNORE_NBT_TAG);
+        for (int slot = 0; slot < getIngredientSlotCount(); slot++) {
+            ItemIdentifierStack item = PatternStackHelper.asSolidStack(getPatternStackInSlot(slot));
+            if (item == null) {
+                continue;
+            }
+            if (oreDict && item.getItem().getDictIdentifiers() != null) {
+                List<String> names = item.getItem().getDictIdentifiers().getNames();
+                if (!names.isEmpty()) {
+                    setOreNameForInputSlot(slot, names.get(0));
+                }
+            }
+            if (ignoreNbt) {
+                setIgnoreNbtForInputSlot(slot, true);
+            }
+        }
     }
 
     public int getSatelliteIdForInputSlot(int slot) {
@@ -413,7 +606,8 @@ public abstract class AbstractPattern {
             return;
         }
         tooltip.add(ChatColor.AQUA + "Main output:");
-        addPatternStacksToTooltip(tooltip, getCraftableOutputs(), ChatColor.DARK_BLUE);
+        // the colours of the AE pattern tooltip: aqua headers, white amounts, green names
+        addPatternStacksToTooltip(tooltip, getCraftableOutputs(), ChatColor.GREEN);
         List<IPatternStack> byproducts = new ArrayList<>();
         for (int slot = 0; slot < getResultSlotCount(); slot++) {
             IPatternStack output = getPatternStackInSlot(getResultSlotStart() + slot);
@@ -423,20 +617,18 @@ public abstract class AbstractPattern {
         }
         if (!byproducts.isEmpty()) {
             tooltip.add(ChatColor.AQUA + "Byproducts:");
-            addPatternStacksToTooltip(tooltip, byproducts, ChatColor.DARK_BLUE);
+            addPatternStacksToTooltip(tooltip, byproducts, ChatColor.GREEN);
         }
         if (!getInputs().isEmpty()) {
             StringUtils.addShiftAction(tooltip, () -> {
-                tooltip.add(ChatColor.DARK_GREEN + "Ingredients:");
+                tooltip.add(ChatColor.AQUA + "Ingredients:");
                 addPatternStacksToTooltip(tooltip, getAggregatedInputs(), ChatColor.GREEN);
             });
         }
-        if (isOreDictSubstitutionEnabled()) {
-            tooltip.add(ChatColor.GRAY + "OreDict substitution enabled");
-        }
-        if (isIgnoreNbtEnabled()) {
-            tooltip.add(ChatColor.GRAY + "Ignoring ingredient NBT");
-        }
+        tooltip.add(
+                ChatColor.YELLOW + "Using Substitutions: "
+                        + ChatColor.WHITE
+                        + (hasIngredientSubstitutions() ? "Yes" : "No"));
     }
 
     private void addPatternStacksToTooltip(List<String> tooltip, List<IPatternStack> stacks, ChatColor color) {
@@ -450,8 +642,18 @@ public abstract class AbstractPattern {
                                 + ((PatternFluidStack) stack).makeFluidStack().getLocalizedName());
             } else {
                 ItemStack normalStack = stack.makeDisplayItemStack();
-                tooltip.add(
-                        "  " + ChatColor.WHITE + normalStack.stackSize + " " + color + normalStack.getDisplayName());
+                String line = "  " + ChatColor.WHITE
+                        + normalStack.stackSize
+                        + " "
+                        + color
+                        + normalStack.getDisplayName();
+                if (stack instanceof PatternItemStack item && item.getOreName() != null) {
+                    line += ChatColor.GRAY + " (" + item.getOreName() + ")";
+                }
+                if (stack instanceof PatternItemStack item && item.isIgnoreNbt()) {
+                    line += ChatColor.GRAY + " (any NBT)";
+                }
+                tooltip.add(line);
             }
         }
     }
@@ -529,23 +731,6 @@ public abstract class AbstractPattern {
         }
     }
 
-    private boolean getBooleanTag(String tagName) {
-        return patternStack != null && patternStack.hasTagCompound()
-                && patternStack.getTagCompound().getBoolean(tagName);
-    }
-
-    private void setBooleanTag(String tagName, boolean enabled) {
-        if (patternStack == null) {
-            return;
-        }
-        NBTTagCompound tag = getOrCreateTag(patternStack);
-        if (enabled) {
-            tag.setBoolean(tagName, true);
-        } else {
-            tag.removeTag(tagName);
-        }
-    }
-
     private NBTTagCompound getOrCreateTag(ItemStack stack) {
         if (!stack.hasTagCompound()) {
             stack.setTagCompound(new NBTTagCompound());
@@ -579,10 +764,22 @@ public abstract class AbstractPattern {
     /** Replaces a complete recipe, preserving the supplied input slot positions. Invalid imports leave it unchanged. */
     public void setInputsAndOutputs(@NonNull List<IPatternStack> inputs, @NonNull List<Integer> indices,
             @NonNull List<IPatternStack> outputs) {
+        setInputsAndOutputs(inputs, indices, null, outputs);
+    }
+
+    /**
+     * @param alternatives per input, the other ingredients the recipe takes there (with the input among them); null for
+     *                     none
+     */
+    public void setInputsAndOutputs(@NonNull List<IPatternStack> inputs, @NonNull List<Integer> indices,
+            List<List<IPatternStack>> alternatives, @NonNull List<IPatternStack> outputs) {
         if (!canSetInputsAndOutputs(inputs, indices, outputs)) return;
         clear();
         for (int i = 0; i < inputs.size(); i++) {
             setPatternStackInSlot(indices.get(i), inputs.get(i));
+            if (alternatives != null && i < alternatives.size()) {
+                setAlternativesForInputSlot(indices.get(i), alternatives.get(i));
+            }
         }
         for (int i = 0; i < outputs.size(); i++) {
             setPatternStackInSlot(getResultSlotStart() + i, outputs.get(i));

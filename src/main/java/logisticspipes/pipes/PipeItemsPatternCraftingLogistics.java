@@ -115,6 +115,8 @@ public class PipeItemsPatternCraftingLogistics extends FluidRoutedPipe
     private final Set<Integer> linkedPatternFluidSatelliteIds = new TreeSet<>();
     private final Set<String> linkedPatternFluidSatelliteUuids = new TreeSet<>();
 
+    public static final int UPGRADE_SLOTS = 4;
+
     public PipeItemsPatternCraftingLogistics(Item item) {
         super(new PipeFluidTransportLogistics() {
 
@@ -138,6 +140,8 @@ public class PipeItemsPatternCraftingLogistics extends FluidRoutedPipe
         fluidOrderManager = new LogisticsFluidOrderManager(this, this);
         targetSelector = new PatternCraftingTargetSelector(this);
         throttleTime = 40;
+        // four upgrade slots beside the GUI, like the chassis, one upgrade in each
+        upgradeManager.limitSlots(UPGRADE_SLOTS);
     }
 
     @Override

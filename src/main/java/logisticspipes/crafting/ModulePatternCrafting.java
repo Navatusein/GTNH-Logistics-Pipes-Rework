@@ -75,7 +75,10 @@ public class ModulePatternCrafting extends LogisticsModule
     private static final int DEFAULT_THROTTLE_TICKS = 40;
 
     private final PipeItemsPatternCraftingLogistics pipe;
-    private final SimpleStackInventory patternInventory = new SimpleStackInventory(9, "Patterns", 1);
+    /** Pattern slots: four rows of nine, like an ME interface. */
+    public static final int PATTERN_SLOTS = 36;
+
+    private final SimpleStackInventory patternInventory = new SimpleStackInventory(PATTERN_SLOTS, "Patterns", 1);
     private final Map<Integer, List<IPatternStack>> requestedIngredients = new HashMap<>();
     private final Map<String, ThrottledDebugEvent> throttledDebugEvents = new HashMap<>();
     private final PatternHandler patternHandler;
@@ -196,6 +199,14 @@ public class ModulePatternCrafting extends LogisticsModule
 
     PatternRecipeSnapshot getPatternRecipe(ItemStack pattern) {
         return patternHandler.getRecipe(pattern);
+    }
+
+    /**
+     * How many pattern slots can be used, from the first. All of them for now; an upgrade may unlock rows later, the
+     * GUI draws the others locked.
+     */
+    public int getUnlockedPatternSlots() {
+        return PATTERN_SLOTS;
     }
 
     public ItemStack getPatternItemStack(int slot) {
