@@ -5,6 +5,7 @@ import java.util.List;
 import net.minecraft.block.Block;
 import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.creativetab.CreativeTabs;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
@@ -12,6 +13,7 @@ import net.minecraft.item.ItemStack;
 import logisticspipes.LogisticsPipes;
 import logisticspipes.blocks.LogisticsSolidBlock;
 import logisticspipes.proxy.SimpleServiceLocator;
+import logisticspipes.utils.DeprecatedContent;
 import logisticspipes.utils.string.StringUtils;
 
 public class LogisticsSolidBlockItem extends ItemBlock {
@@ -37,6 +39,10 @@ public class LogisticsSolidBlockItem extends ItemBlock {
                 return "tile.logisticsfuzzycraftingtable";
             case LogisticsSolidBlock.LOGISTICS_STATISTICS_TABLE:
                 return "tile.logisticsstatisticstable";
+            case LogisticsSolidBlock.LOGISTICS_PATTERN_CRAFTING_TABLE:
+                return "tile.logisticspatterncraftingtable";
+            case LogisticsSolidBlock.LOGISTICS_CRAFTING_MONITOR:
+                return "tile.logisticscraftingmonitor";
             case LogisticsSolidBlock.LOGISTICS_RF_POWERPROVIDER:
                 return "tile.logisticstepowerprovider";
             case LogisticsSolidBlock.LOGISTICS_IC2_POWERPROVIDER:
@@ -67,6 +73,8 @@ public class LogisticsSolidBlockItem extends ItemBlock {
         par3List.add(new ItemStack(this, 1, LogisticsSolidBlock.LOGISTICS_SECURITY_STATION));
         par3List.add(new ItemStack(this, 1, LogisticsSolidBlock.LOGISTICS_AUTOCRAFTING_TABLE));
         par3List.add(new ItemStack(this, 1, LogisticsSolidBlock.LOGISTICS_FUZZYCRAFTING_TABLE));
+        par3List.add(new ItemStack(this, 1, LogisticsSolidBlock.LOGISTICS_PATTERN_CRAFTING_TABLE));
+        par3List.add(new ItemStack(this, 1, LogisticsSolidBlock.LOGISTICS_CRAFTING_MONITOR));
         par3List.add(new ItemStack(this, 1, LogisticsSolidBlock.LOGISTICS_STATISTICS_TABLE));
         if (SimpleServiceLocator.cofhPowerProxy.isAvailable()) {
             par3List.add(new ItemStack(this, 1, LogisticsSolidBlock.LOGISTICS_RF_POWERPROVIDER));
@@ -74,6 +82,12 @@ public class LogisticsSolidBlockItem extends ItemBlock {
         if (SimpleServiceLocator.IC2Proxy.hasIC2()) {
             par3List.add(new ItemStack(this, 1, LogisticsSolidBlock.LOGISTICS_IC2_POWERPROVIDER));
         }
+    }
+
+    @Override
+    public void addInformation(ItemStack stack, EntityPlayer player, List<String> tooltip, boolean advanced) {
+        super.addInformation(stack, player, tooltip, advanced);
+        DeprecatedContent.addWarning(stack, tooltip);
     }
 
     @Override
