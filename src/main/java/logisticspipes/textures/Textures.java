@@ -54,6 +54,7 @@ public class Textures {
 
     public static TextureType LOGISTICSPIPE_TEXTURE = Textures.empty;
     public static TextureType LOGISTICSPIPE_PROVIDER_TEXTURE = Textures.empty;
+    public static TextureType LOGISTICSPIPE_EXTRACTOR_TEXTURE = Textures.empty;
     public static TextureType LOGISTICSPIPE_REQUESTER_TEXTURE = Textures.empty;
     public static TextureType LOGISTICSPIPE_CRAFTER_TEXTURE = Textures.empty;
     public static TextureType LOGISTICSPIPE_SATELLITE_TEXTURE = Textures.empty;
@@ -107,6 +108,8 @@ public class Textures {
     public static IIcon LOGISTICS_REQUEST_TABLE_NEW_ROUTED = null;
     public static IIcon LOGISTICS_REQUEST_TABLE_NEW_UNROUTED = null;
     public static IIcon LOGISTICS_REQUEST_TABLE_NEW_EMPTY = null;
+    public static IIcon[] LOGISTICS_FLUID_FILLER = new IIcon[0];
+    public static IIcon LOGISTICS_FLUID_FILLER_NEW = null;
 
     public static int LOGISTICSPIPE_LIQUID_CONNECTOR = 0;
     public static IIcon LOGISTICSACTIONTRIGGERS_DISABLED;
@@ -123,6 +126,7 @@ public class Textures {
     // Standalone pipes
     public static String LOGISTICSPIPE_TEXTURE_FILE = "pipes/basic";
     public static String LOGISTICSPIPE_PROVIDER_TEXTURE_FILE = "pipes/provider";
+    public static String LOGISTICSPIPE_EXTRACTOR_TEXTURE_FILE = "pipes/extractor";
     public static String LOGISTICSPIPE_PROVIDERMK2_TEXTURE_FILE = "pipes/provider_mk2";
     public static String LOGISTICSPIPE_REQUESTER_TEXTURE_FILE = "pipes/request";
     public static String LOGISTICSPIPE_REQUESTERMK2_TEXTURE_FILE = "pipes/request_mk2";
@@ -205,6 +209,9 @@ public class Textures {
         Textures.LOGISTICSPIPE_PROVIDER_TEXTURE = registerTexture(
                 par1IIconRegister,
                 Textures.LOGISTICSPIPE_PROVIDER_TEXTURE_FILE);
+        Textures.LOGISTICSPIPE_EXTRACTOR_TEXTURE = registerTexture(
+                par1IIconRegister,
+                Textures.LOGISTICSPIPE_EXTRACTOR_TEXTURE_FILE);
         Textures.LOGISTICSPIPE_POWERED_TEXTURE = registerTexture(
                 par1IIconRegister,
                 Textures.LOGISTICSPIPE_POWERED_TEXTURE_FILE,
@@ -376,6 +383,12 @@ public class Textures {
             Textures.LOGISTICS_REQUEST_TABLE_NEW_UNROUTED = par1IIconRegister
                     .registerIcon("logisticspipes:requesttable/unrouted");
             Textures.LOGISTICS_REQUEST_TABLE_NEW_EMPTY = par1IIconRegister.registerIcon("logisticspipes:empty");
+            Textures.LOGISTICS_FLUID_FILLER = new IIcon[5];
+            for (int i = 0; i < 5; i++) {
+                Textures.LOGISTICS_FLUID_FILLER[i] = par1IIconRegister.registerIcon("logisticspipes:fluidfiller/" + i);
+            }
+            Textures.LOGISTICS_FLUID_FILLER_NEW = par1IIconRegister
+                    .registerIcon("logisticspipes:fluidfiller/fillerTexture");
         }
 
         if (LPConstants.DEBUG) {
