@@ -13,8 +13,13 @@ import logisticspipes.blocks.LogisticsSolidBlock;
 import logisticspipes.items.ItemModule;
 import logisticspipes.items.ItemUpgrade;
 import logisticspipes.modules.ModuleMigration;
+import logisticspipes.pipes.PipeFluidSatellite;
+import logisticspipes.pipes.PipeItemsCraftingLogistics;
+import logisticspipes.pipes.PipeItemsCraftingLogisticsMk2;
+import logisticspipes.pipes.PipeItemsCraftingLogisticsMk3;
 import logisticspipes.pipes.PipeItemsFluidSupplier;
 import logisticspipes.pipes.PipeItemsProviderLogisticsMk2;
+import logisticspipes.pipes.PipeItemsSatelliteLogistics;
 import logisticspipes.pipes.basic.CoreUnroutedPipe;
 import logisticspipes.pipes.basic.LogisticsBlockGenericPipe;
 import logisticspipes.utils.string.StringUtils;
@@ -37,6 +42,8 @@ public final class DeprecatedContent {
     private static final Map<Class<? extends CoreUnroutedPipe>, String> PIPES = new HashMap<>();
     // upgrade item damage -> tooltip line
     private static final Map<Integer, String> UPGRADES = new HashMap<>();
+    // upgrades that only warn: they keep working where they are installed until the deletion version
+    private static final Map<Integer, String> WORKING_UPGRADES = new HashMap<>();
     // solid block item damage -> tooltip line
     private static final Map<Integer, String> SOLID_BLOCKS = new HashMap<>();
     // module item damage -> tooltip line
@@ -45,6 +52,11 @@ public final class DeprecatedContent {
     static {
         PIPES.put(PipeItemsFluidSupplier.class, "lp.deprecated.fluid_supplier_mk1");
         PIPES.put(PipeItemsProviderLogisticsMk2.class, "lp.deprecated.provider_pipe_mk2");
+        PIPES.put(PipeItemsCraftingLogistics.class, "lp.deprecated.crafting_pipe");
+        PIPES.put(PipeItemsCraftingLogisticsMk2.class, "lp.deprecated.crafting_pipe");
+        PIPES.put(PipeItemsCraftingLogisticsMk3.class, "lp.deprecated.crafting_pipe");
+        PIPES.put(PipeItemsSatelliteLogistics.class, "lp.deprecated.satellite");
+        PIPES.put(PipeFluidSatellite.class, "lp.deprecated.satellite");
 
         UPGRADES.put(ItemUpgrade.OPAQUE_UPGRADE, "lp.deprecated.opaque");
         UPGRADES.put(ItemUpgrade.UPGRADE_MODULE_UPGRADE, "lp.deprecated.upgrade_module_upgrade");
@@ -58,6 +70,7 @@ public final class DeprecatedContent {
                 ItemUpgrade.SNEAKY_EAST, ItemUpgrade.SNEAKY_WEST, ItemUpgrade.SNEAKY_COMBINATION }) {
             UPGRADES.put(sneaky, "lp.deprecated.sneaky");
         }
+        WORKING_UPGRADES.put(ItemUpgrade.ADVANCED_SAT_CRAFTINGPIPE, "lp.deprecated.advanced_satellite");
         UPGRADES.put(ItemUpgrade.POWER_TRANSPORTATION, POWER_SUPPLY);
         UPGRADES.put(ItemUpgrade.POWER_RF_SUPPLIER, POWER_SUPPLY);
         UPGRADES.put(ItemUpgrade.POWER_IC2_LV_SUPPLIER, POWER_SUPPLY);
@@ -68,6 +81,9 @@ public final class DeprecatedContent {
         SOLID_BLOCKS.put(LogisticsSolidBlock.LOGISTICS_RF_POWERPROVIDER, POWER_SUPPLY);
         SOLID_BLOCKS.put(LogisticsSolidBlock.LOGISTICS_IC2_POWERPROVIDER, POWER_SUPPLY);
 
+        MODULES.put(ItemModule.CRAFTER, "lp.deprecated.crafter_module");
+        MODULES.put(ItemModule.CRAFTER_MK2, "lp.deprecated.crafter_module");
+        MODULES.put(ItemModule.CRAFTER_MK3, "lp.deprecated.crafter_module");
         for (int id : ModuleMigration.legacyIds()) {
             if (ModuleMigration.replacementFor(id) == ItemModule.EXTRACTOR) {
                 MODULES.put(id, "lp.deprecated.extractor");
@@ -107,7 +123,8 @@ public final class DeprecatedContent {
             return null;
         }
         if (stack.getItem() == LogisticsPipes.UpgradeItem) {
-            return UPGRADES.get(stack.getItemDamage());
+            String reason = UPGRADES.get(stack.getItemDamage());
+            return reason != null ? reason : WORKING_UPGRADES.get(stack.getItemDamage());
         }
         if (stack.getItem() == LogisticsPipes.ModuleItem) {
             return MODULES.get(stack.getItemDamage());

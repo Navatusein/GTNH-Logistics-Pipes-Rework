@@ -32,6 +32,7 @@ import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.Mod.EventHandler;
 import cpw.mods.fml.common.Mod.Instance;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
+import cpw.mods.fml.common.event.FMLModIdMappingEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
@@ -46,8 +47,16 @@ import logisticspipes.commands.LogisticsPipesCommand;
 import logisticspipes.commands.chathelper.LPChatListener;
 import logisticspipes.config.Configs;
 import logisticspipes.config.PlayerConfig;
+import logisticspipes.crafting.ItemMemoryChip;
+import logisticspipes.crafting.PatternCraftingMonitorRegistry;
+import logisticspipes.crafting.PipeFluidPatternSatelliteLogistics;
+import logisticspipes.crafting.PipeItemsPatternSatelliteLogistics;
+import logisticspipes.crafting.pattern.ItemPattern;
+import logisticspipes.crafting.requesttable.mk2.RequestTableMk2Pipe;
+import logisticspipes.interfaces.IBlockShapedPipe;
 import logisticspipes.items.ItemDisk;
 import logisticspipes.items.ItemHUDArmor;
+import logisticspipes.items.ItemLegacyWrench;
 import logisticspipes.items.ItemLogisticsPipe;
 import logisticspipes.items.ItemModule;
 import logisticspipes.items.ItemParts;
@@ -62,9 +71,11 @@ import logisticspipes.items.LogisticsSolidBlockItem;
 import logisticspipes.items.RemoteOrderer;
 import logisticspipes.logistics.LogisticsFluidManager;
 import logisticspipes.logistics.LogisticsManager;
+import logisticspipes.modules.ModuleFluidContainerSink;
 import logisticspipes.network.GuiHandler;
 import logisticspipes.network.NewGuiHandler;
 import logisticspipes.network.PacketHandler;
+import logisticspipes.pipes.PipeBlockFluidContainerFiller;
 import logisticspipes.pipes.PipeBlockRequestTable;
 import logisticspipes.pipes.PipeFluidBasic;
 import logisticspipes.pipes.PipeFluidExtractor;
@@ -79,9 +90,11 @@ import logisticspipes.pipes.PipeItemsBasicLogistics;
 import logisticspipes.pipes.PipeItemsCraftingLogistics;
 import logisticspipes.pipes.PipeItemsCraftingLogisticsMk2;
 import logisticspipes.pipes.PipeItemsCraftingLogisticsMk3;
+import logisticspipes.pipes.PipeItemsExtractorLogistics;
 import logisticspipes.pipes.PipeItemsFirewall;
 import logisticspipes.pipes.PipeItemsFluidSupplier;
 import logisticspipes.pipes.PipeItemsInvSysConnector;
+import logisticspipes.pipes.PipeItemsPatternCraftingLogistics;
 import logisticspipes.pipes.PipeItemsProviderLogistics;
 import logisticspipes.pipes.PipeItemsProviderLogisticsMk2;
 import logisticspipes.pipes.PipeItemsRemoteOrdererLogistics;
@@ -105,6 +118,7 @@ import logisticspipes.proxy.ProxyManager;
 import logisticspipes.proxy.SimpleServiceLocator;
 import logisticspipes.proxy.SpecialInventoryHandlerManager;
 import logisticspipes.proxy.SpecialTankHandlerManager;
+import logisticspipes.proxy.bufferlink.BufferLinkManager;
 import logisticspipes.proxy.computers.objects.LPGlobalCCAccess;
 import logisticspipes.proxy.endercore.EnderCoreProgressProvider;
 import logisticspipes.proxy.enderio.EnderIOProgressProvider;
@@ -133,9 +147,13 @@ import logisticspipes.renderer.FluidContainerRenderer;
 import logisticspipes.renderer.ItemModuleRenderer;
 import logisticspipes.renderer.LogisticsHUDRenderer;
 import logisticspipes.renderer.LogisticsPipeItemRenderer;
+import logisticspipes.renderer.PatternItemRenderer;
+import logisticspipes.renderer.PipeSideGridClient;
 import logisticspipes.renderer.newpipe.LogisticsNewRenderPipe;
 import logisticspipes.routing.RouterManager;
 import logisticspipes.routing.ServerRouter;
+import logisticspipes.routing.astar.JunctionRouterManager;
+import logisticspipes.routing.astar.LPJunctionNetwork;
 import logisticspipes.routing.pathfinder.PipeInformationManager;
 import logisticspipes.textures.Textures;
 import logisticspipes.ticks.ClientPacketBufferHandlerThread;
@@ -143,11 +161,12 @@ import logisticspipes.ticks.HudUpdateTick;
 import logisticspipes.ticks.LPTickHandler;
 import logisticspipes.ticks.QueuedTasks;
 import logisticspipes.ticks.RenderTickHandler;
-import logisticspipes.ticks.RoutingTableUpdateThread;
 import logisticspipes.ticks.ServerPacketBufferHandlerThread;
+import logisticspipes.transport.ClumpTransit;
 import logisticspipes.utils.FluidIdentifier;
 import logisticspipes.utils.InventoryUtilFactory;
 import logisticspipes.utils.RoutedItemHelper;
+import logisticspipes.utils.item.ItemIdentifier;
 
 // @formatter:off
 // CHECKSTYLE:OFF
@@ -227,6 +246,9 @@ public class LogisticsPipes {
     public static Item LogisticsProviderPipeMk1;
     public static Item LogisticsProviderPipeMk2;
     public static Item LogisticsCraftingPipeMk1;
+    public static Item LogisticsPatternCraftingPipe;
+    public static Item LogisticsPatternSatellitePipe;
+    public static Item LogisticsPatternFluidSatellitePipe;
     public static Item LogisticsCraftingPipeMk2;
     public static Item LogisticsCraftingPipeMk3;
     public static Item LogisticsSatellitePipe;
@@ -242,6 +264,10 @@ public class LogisticsPipes {
     public static Item LogisticsDestinationPipe;
     public static Item LogisticsFirewallPipe;
     public static Item logisticsRequestTable;
+    public static Item logisticsRequestTableMk2;
+    public static Item LogisticsFluidContainerFiller;
+    // created last, after the transport pipe, so the older pipes keep their registration order
+    public static Item LogisticsExtractorPipe;
 
     // Logistics Apiarist's Pipes
     public static Item LogisticsApiaristAnalyzerPipe;
@@ -275,6 +301,10 @@ public class LogisticsPipes {
     public static Item LogisticsFluidContainer;
     public static Item LogisticsBrokenItem;
     public static Item LogisticsPipeControllerItem;
+    public static Item LogisticsPattern;
+    public static Item LogisticsMemoryChip;
+
+    public static Item LegacyWrenchItem;
 
     // Logistics Blocks
     public static Block LogisticsSolidBlock;
@@ -291,6 +321,8 @@ public class LogisticsPipes {
     private static PlayerConfig playerConfig;
 
     public static boolean isGTNH = false;
+    public static boolean isGregTech = false;
+    public static boolean enableVBO = false;
 
     @EventHandler
     public void init(FMLInitializationEvent event) {
@@ -298,7 +330,7 @@ public class LogisticsPipes {
         // Register Network channels
         MainProxy.createChannels();
 
-        RouterManager manager = new RouterManager();
+        RouterManager manager = new JunctionRouterManager();
         SimpleServiceLocator.setRouterManager(manager);
         SimpleServiceLocator.setDirectConnectionManager(manager);
         SimpleServiceLocator.setSecurityStationManager(manager);
@@ -317,15 +349,17 @@ public class LogisticsPipes {
 
         if (event.getSide().equals(Side.CLIENT)) {
             FMLCommonHandler.instance().bus().register(new RenderTickHandler());
+            // the shift + wrench grid on the face of a logistics pipe
+            MinecraftForge.EVENT_BUS.register(new PipeSideGridClient());
         }
         FMLCommonHandler.instance().bus().register(new QueuedTasks());
         if (event.getSide() == Side.CLIENT) {
             SimpleServiceLocator.setClientPacketBufferHandlerThread(new ClientPacketBufferHandlerThread());
         }
         SimpleServiceLocator.setServerPacketBufferHandlerThread(new ServerPacketBufferHandlerThread());
-        for (int i = 0; i < Configs.MULTI_THREAD_NUMBER; i++) {
-            new RoutingTableUpdateThread(i);
-        }
+        // The junction router applies graph edits on its own writer thread and refreshes stale routes on a small pool;
+        // the old per-router table threads are not needed anymore.
+        LPJunctionNetwork.start(Configs.MULTI_THREAD_NUMBER, Configs.MULTI_THREAD_PRIORITY);
         LogisticsEventListener eventListener = new LogisticsEventListener();
         MinecraftForge.EVENT_BUS.register(eventListener);
         FMLCommonHandler.instance().bus().register(eventListener);
@@ -342,6 +376,12 @@ public class LogisticsPipes {
     public void preInit(FMLPreInitializationEvent evt) {
         // Gregtech New Horizons compat
         isGTNH = Loader.isModLoaded("dreamcraft") && Loader.isModLoaded("gregtech");
+        isGregTech = Loader.isModLoaded("gregtech");
+        enableVBO = Loader.isModLoaded("gtnhlib");
+        try {
+            Class.forName("optifine.OptiFineForgeTweaker");
+            enableVBO = false;
+        } catch (ClassNotFoundException ignored) {}
 
         LogisticsPipes.log = evt.getModLog();
         ProxyManager.load();
@@ -369,6 +409,7 @@ public class LogisticsPipes {
 
         SpecialInventoryHandlerManager.load();
         SpecialTankHandlerManager.load();
+        BufferLinkManager.load();
 
         SimpleServiceLocator.buildCraftProxy.registerPipeInformationProvider();
         SimpleServiceLocator.buildCraftProxy.initProxy();
@@ -522,6 +563,25 @@ public class LogisticsPipes {
                 LogisticsPipes.LogisticsPipeControllerItem,
                 LogisticsPipes.LogisticsPipeControllerItem.getUnlocalizedName());
 
+        LogisticsPipes.LegacyWrenchItem = new ItemLegacyWrench();
+        LogisticsPipes.LegacyWrenchItem.setUnlocalizedName("legacyWrench");
+        GameRegistry
+                .registerItem(LogisticsPipes.LegacyWrenchItem, LogisticsPipes.LegacyWrenchItem.getUnlocalizedName());
+
+        LogisticsPipes.LogisticsPattern = new ItemPattern();
+        LogisticsPipes.LogisticsPattern.setUnlocalizedName("logisticsPattern");
+        GameRegistry
+                .registerItem(LogisticsPipes.LogisticsPattern, LogisticsPipes.LogisticsPattern.getUnlocalizedName());
+        if (isClient) {
+            MinecraftForgeClient.registerItemRenderer(LogisticsPipes.LogisticsPattern, new PatternItemRenderer());
+        }
+
+        LogisticsPipes.LogisticsMemoryChip = new ItemMemoryChip();
+        LogisticsPipes.LogisticsMemoryChip.setUnlocalizedName("logisticsMemoryChip");
+        GameRegistry.registerItem(
+                LogisticsPipes.LogisticsMemoryChip,
+                LogisticsPipes.LogisticsMemoryChip.getUnlocalizedName());
+
         // Blocks
         LogisticsPipes.LogisticsSolidBlock = new LogisticsSolidBlock();
         GameRegistry.registerBlock(
@@ -561,8 +621,14 @@ public class LogisticsPipes {
         QueuedTasks.clearAllTasks();
         HudUpdateTick.clearUpdateFlags();
         PipeItemsSatelliteLogistics.cleanup();
+        PipeItemsPatternSatelliteLogistics.cleanup();
+        PipeFluidPatternSatelliteLogistics.cleanup();
+        PatternCraftingMonitorRegistry.clear();
         PipeFluidSatellite.cleanup();
+        PipeBlockFluidContainerFiller.cleanup();
         ServerRouter.cleanup();
+        LPJunctionNetwork.cleanup();
+        ClumpTransit.clear();
         if (event.getSide().equals(Side.CLIENT)) {
             LogisticsHUDRenderer.instance().clear();
         }
@@ -572,8 +638,14 @@ public class LogisticsPipes {
     }
 
     @EventHandler
+    public void onIdMapping(FMLModIdMappingEvent event) {
+        ItemIdentifier.onIdMappingChanged();
+    }
+
+    @EventHandler
     public void registerCommands(FMLServerStartingEvent event) {
         event.registerServerCommand(new LogisticsPipesCommand());
+        ModuleFluidContainerSink.loadFluidHoldingItems();
     }
 
     public static Object getComputerLP() {
@@ -596,6 +668,18 @@ public class LogisticsPipes {
         LogisticsPipes.LogisticsCraftingPipeMk1 = createPipe(
                 PipeItemsCraftingLogistics.class,
                 "Crafting Logistics Pipe",
+                side);
+        LogisticsPipes.LogisticsPatternCraftingPipe = createPipe(
+                PipeItemsPatternCraftingLogistics.class,
+                "Pattern Crafting Logistics Pipe",
+                side);
+        LogisticsPipes.LogisticsPatternSatellitePipe = createPipe(
+                PipeItemsPatternSatelliteLogistics.class,
+                "Pattern Satellite Logistics Pipe",
+                side);
+        LogisticsPipes.LogisticsPatternFluidSatellitePipe = createPipe(
+                PipeFluidPatternSatelliteLogistics.class,
+                "Pattern Fluid Satellite Logistics Pipe",
                 side);
         LogisticsPipes.LogisticsSatellitePipe = createPipe(
                 PipeItemsSatelliteLogistics.class,
@@ -684,8 +768,17 @@ public class LogisticsPipes {
                 side);
 
         LogisticsPipes.logisticsRequestTable = createPipe(PipeBlockRequestTable.class, "Request Table", side);
+        LogisticsPipes.logisticsRequestTableMk2 = createPipe(RequestTableMk2Pipe.class, "Request Table Mk2", side);
+        LogisticsPipes.LogisticsFluidContainerFiller = createPipe(
+                PipeBlockFluidContainerFiller.class,
+                "Fluid Container Filler",
+                side);
 
         LogisticsPipes.BasicTransportPipe = createPipe(PipeItemsBasicTransport.class, "Basic Transport Pipe", side);
+        LogisticsPipes.LogisticsExtractorPipe = createPipe(
+                PipeItemsExtractorLogistics.class,
+                "Extractor Logistics Pipe",
+                side);
     }
 
     protected Item createPipe(Class<? extends CoreUnroutedPipe> clas, String descr, Side side) {
@@ -701,8 +794,8 @@ public class LogisticsPipes {
         }
 
         if (side.isClient()) {
-            if (pipe instanceof PipeBlockRequestTable) {
-                MinecraftForgeClient.registerItemRenderer(res, new LogisticsPipeItemRenderer(true));
+            if (pipe instanceof IBlockShapedPipe) {
+                MinecraftForgeClient.registerItemRenderer(res, new LogisticsPipeItemRenderer((IBlockShapedPipe) pipe));
             } else {
                 MinecraftForgeClient.registerItemRenderer(res, MainProxy.proxy.getPipeItemRenderer());
             }

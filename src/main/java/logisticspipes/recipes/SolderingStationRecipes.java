@@ -252,21 +252,6 @@ public class SolderingStationRecipes {
 
             SolderingStationRecipes.recipes.add(new SolderingStationRecipe(
                     new ItemStack[] {
-                        null,
-                        new ItemStack(LogisticsPipes.LogisticsParts, 1, 3),
-                        null,
-                        null,
-                        logproc,
-                        null,
-                        null,
-                        new ItemStack(LogisticsPipes.LogisticsCraftingPipeMk2, 1),
-                        null
-                    },
-                    new ItemStack(LogisticsPipes.LogisticsCraftingPipeMk3, 1),
-                    null));
-
-            SolderingStationRecipes.recipes.add(new SolderingStationRecipe(
-                    new ItemStack[] {
                         new ItemStack(Blocks.nether_brick, 1),
                         logproc,
                         new ItemStack(Blocks.nether_brick, 1),
@@ -285,7 +270,7 @@ public class SolderingStationRecipes {
                         new ItemStack(Blocks.stonebrick, 1),
                         new ItemStack(Blocks.crafting_table, 1),
                         new ItemStack(Blocks.stonebrick, 1),
-                        new ItemStack(LogisticsPipes.LogisticsCraftingPipeMk2, 1),
+                        new ItemStack(LogisticsPipes.LogisticsPatternCraftingPipe, 1),
                         new ItemStack(Blocks.hopper, 1),
                         new ItemStack(LogisticsPipes.LogisticsRequestPipeMk2, 1),
                         logproc,

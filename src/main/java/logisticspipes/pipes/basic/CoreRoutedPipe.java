@@ -1157,6 +1157,11 @@ public abstract class CoreRoutedPipe extends CoreUnroutedPipe
         _cachedAdjacentInventories = null;
     }
 
+    /**
+     * Called after the upgrades of the pipe changed and the upgrade manager counted them again.
+     */
+    public void onUpgradesChanged() {}
+
     public void refreshRender(boolean spawnPart) {
 
         container.scheduleRenderUpdate();

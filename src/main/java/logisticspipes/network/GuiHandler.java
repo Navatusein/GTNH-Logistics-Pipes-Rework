@@ -8,29 +8,24 @@ import net.minecraft.world.World;
 import cpw.mods.fml.common.network.IGuiHandler;
 import logisticspipes.LogisticsPipes;
 import logisticspipes.gui.GuiFirewall;
-import logisticspipes.gui.GuiFluidBasic;
 import logisticspipes.gui.GuiFluidSupplierPipe;
 import logisticspipes.gui.GuiFreqCardContent;
 import logisticspipes.gui.GuiInvSysConnector;
-import logisticspipes.gui.GuiProviderPipe;
 import logisticspipes.gui.GuiSatellitePipe;
 import logisticspipes.gui.hud.GuiHUDSettings;
 import logisticspipes.gui.orderer.FluidGuiOrderer;
 import logisticspipes.gui.orderer.GuiRequestTable;
 import logisticspipes.gui.orderer.NormalGuiOrderer;
 import logisticspipes.gui.orderer.NormalMk2GuiOrderer;
-import logisticspipes.interfaces.IGuiOpenControler;
 import logisticspipes.items.LogisticsItemCard;
 import logisticspipes.network.packets.pipe.FluidSupplierMode;
 import logisticspipes.network.packets.pipe.InvSysConResistance;
 import logisticspipes.pipes.PipeBlockRequestTable;
-import logisticspipes.pipes.PipeFluidBasic;
 import logisticspipes.pipes.PipeFluidRequestLogistics;
 import logisticspipes.pipes.PipeFluidSatellite;
 import logisticspipes.pipes.PipeItemsFirewall;
 import logisticspipes.pipes.PipeItemsFluidSupplier;
 import logisticspipes.pipes.PipeItemsInvSysConnector;
-import logisticspipes.pipes.PipeItemsProviderLogistics;
 import logisticspipes.pipes.PipeItemsRequestLogisticsMk2;
 import logisticspipes.pipes.PipeItemsSatelliteLogistics;
 import logisticspipes.pipes.PipeItemsSystemDestinationLogistics;
@@ -93,25 +88,6 @@ public class GuiHandler implements IGuiHandler {
                                     .setInteger((((PipeItemsFluidSupplier) pipe.pipe).isRequestingPartials() ? 1 : 0))
                                     .setPosX(pipe.xCoord).setPosY(pipe.yCoord).setPosZ(pipe.zCoord),
                             player);
-                    return dummy;
-
-                case GuiIDs.GUI_ProviderPipe_ID:
-                    if (pipe == null || !(pipe.pipe instanceof PipeItemsProviderLogistics)) {
-                        return null;
-                    }
-                    dummy = new DummyContainer(
-                            player.inventory,
-                            ((PipeItemsProviderLogistics) pipe.pipe).getprovidingInventory());
-                    dummy.addNormalSlotsForPlayerInventory(18, 97);
-
-                    xOffset = 72;
-                    yOffset = 18;
-
-                    for (int row = 0; row < 3; row++) {
-                        for (int column = 0; column < 3; column++) {
-                            dummy.addDummySlot(column + row * 3, xOffset + column * 18, yOffset + row * 18);
-                        }
-                    }
                     return dummy;
 
                 case GuiIDs.GUI_SatelitePipe_ID:
@@ -200,26 +176,6 @@ public class GuiHandler implements IGuiHandler {
                     dummy.addRestrictedArmorForPlayerInventory(10, 60);
                     return dummy;
 
-                case GuiIDs.GUI_Fluid_Basic_ID:
-                    if (pipe == null || !((pipe.pipe instanceof PipeFluidBasic))) {
-                        return null;
-                    }
-                    dummy = new DummyContainer(player, ((PipeFluidBasic) pipe.pipe).filterInv, new IGuiOpenControler() {
-
-                        @Override
-                        public void guiOpenedByPlayer(EntityPlayer player) {
-                            ((PipeFluidBasic) fpipe.pipe).guiOpenedByPlayer(player);
-                        }
-
-                        @Override
-                        public void guiClosedByPlayer(EntityPlayer player) {
-                            ((PipeFluidBasic) fpipe.pipe).guiClosedByPlayer(player);
-                        }
-                    });
-                    dummy.addFluidSlot(0, ((PipeFluidBasic) pipe.pipe).filterInv, 28, 15);
-                    dummy.addNormalSlotsForPlayerInventory(10, 45);
-                    return dummy;
-
                 case GuiIDs.GUI_FIREWALL:
                     if (pipe == null || !((pipe.pipe instanceof PipeItemsFirewall))) {
                         return null;
@@ -295,15 +251,6 @@ public class GuiHandler implements IGuiHandler {
                             ((PipeItemsFluidSupplier) pipe.pipe).getDummyInventory(),
                             (PipeItemsFluidSupplier) pipe.pipe);
 
-                case GuiIDs.GUI_ProviderPipe_ID:
-                    if (pipe == null || !(pipe.pipe instanceof PipeItemsProviderLogistics)) {
-                        return null;
-                    }
-                    return new GuiProviderPipe(
-                            player.inventory,
-                            ((PipeItemsProviderLogistics) pipe.pipe).getprovidingInventory(),
-                            (PipeItemsProviderLogistics) pipe.pipe);
-
                 case GuiIDs.GUI_SatelitePipe_ID:
                     if (pipe != null && pipe.pipe instanceof PipeItemsSatelliteLogistics) {
                         return new GuiSatellitePipe((PipeItemsSatelliteLogistics) pipe.pipe, player);
@@ -350,12 +297,6 @@ public class GuiHandler implements IGuiHandler {
 
                 case GuiIDs.GUI_HUD_Settings:
                     return new GuiHUDSettings(player, x);
-
-                case GuiIDs.GUI_Fluid_Basic_ID:
-                    if (pipe == null || !((pipe.pipe instanceof PipeFluidBasic))) {
-                        return null;
-                    }
-                    return new GuiFluidBasic(player, ((PipeFluidBasic) pipe.pipe).filterInv);
 
                 case GuiIDs.GUI_FIREWALL:
                     if (pipe == null || !((pipe.pipe instanceof PipeItemsFirewall))) {
